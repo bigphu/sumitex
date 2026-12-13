@@ -187,11 +187,21 @@ async function duplicate(
     await TpdsProjectFlusher.promises.flushProjectToTpds(newProject._id)
 
     if (tags?.length > 0) {
-      await TagsHandler.promises.addProjectToTags(
+      // SumiTeX: into the first dashboard folder chosen; Overleaf's tags
+      // when no module handles it
+      const [placed] = await Modules.promises.hooks.fire(
+        'placeProjectCopy',
         owner._id,
-        tags.map(tag => tag.id),
-        newProject._id
+        newProject._id,
+        tags.map(tag => tag.id)
       )
+      if (!placed) {
+        await TagsHandler.promises.addProjectToTags(
+          owner._id,
+          tags.map(tag => tag.id),
+          newProject._id
+        )
+      }
     }
     if (opts.cloneRanges) {
       await ChatApiHandler.promises.cloneCommentThreads(

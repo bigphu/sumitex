@@ -548,6 +548,8 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     '/project/shared',
     '/project/archived',
     '/project/trashed',
+    '/project/starred', // SumiTeX
+    '/project/recent', // SumiTeX
     '/project/untagged',
     '/project/tags/:tag',
   ]) {

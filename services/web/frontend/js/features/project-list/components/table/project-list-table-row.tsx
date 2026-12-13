@@ -53,7 +53,10 @@ function ProjectListTableRow({ project, selected }: ProjectListTableRowProps) {
       </td>
       {/* SumiTeX: the folders this project is in */}
       <td className="dash-cell-folders d-none d-lg-table-cell">
-        <FolderChips projectId={project.id} />
+        <FolderChips
+          projectId={project.id}
+          own={project.accessLevel === 'owner'}
+        />
       </td>
       <td className="dash-cell-tag pt-0 d-md-none">
         <InlineTags projectId={project.id} />

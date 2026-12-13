@@ -1,10 +1,10 @@
 /**
  * The page heading while a folder is open (guide Phase 5), in place of the
- * folder's bare name: the path to it, each part a link up the tree, and how
- * many projects it holds, counting its subfolders.
+ * folder's bare name: the path to it, each part a link up the tree, and what
+ * it holds directly, as the list below shows it.
  *
  *   Folders › Courses › CS101
- *   4 projects, including 2 in subfolders
+ *   2 folders, 4 projects
  */
 import classNames from 'classnames'
 import type { Tag } from '../../../../../app/src/Features/Tags/types'
@@ -45,9 +45,9 @@ export default function FolderTitle({
     cur = parentOf(tags, parent)
   }
 
-  const projects = projectsPerTag[tag._id] ?? []
   const direct = new Set(tag.project_ids ?? [])
-  const inSubfolders = projects.filter(p => !direct.has(p.id)).length
+  const projects = (projectsPerTag[tag._id] ?? []).filter(p => direct.has(p.id))
+  const subfolders = tags.filter(other => parentOf(tags, other) === tag._id)
 
   return (
     <div className={classNames('sx-folder-heading', className)}>
@@ -76,8 +76,8 @@ export default function FolderTitle({
         {tag.name}
       </h1>
       <span className="sx-folder-summary">
+        {subfolders.length > 0 && `${plural(subfolders.length, 'folder')}, `}
         {plural(projects.length, 'project')}
-        {inSubfolders > 0 && `, including ${inSubfolders} in subfolders`}
       </span>
     </div>
   )

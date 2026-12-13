@@ -40,7 +40,8 @@ function CopyProjectMenuItem() {
         isSmallDevice,
       })
       addClonedProjectToViewData(clonedProject)
-      for (const tag of tags) {
+      // SumiTeX: a project lives in one folder: the first one chosen
+      for (const tag of tags.slice(0, 1)) {
         addProjectToTagInView(tag._id, clonedProject.project_id)
       }
       toggleSelectedProject(project.id, false)

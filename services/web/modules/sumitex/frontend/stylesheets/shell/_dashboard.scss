@@ -10,6 +10,17 @@ body:has(.project-ds-nav-page) {
 
 .project-ds-nav-page {
   // ---------- upstream variables → SumiTeX tokens ----------
+  // Ticked boxes: the accent fill with a white tick, so a ticked box stands
+  // out on a selected (indigo) row; upstream's tick was near-black on green
+  --checkbox-checked-bg: var(--sx-accent-fill);
+  --checkbox-checked-border-color: var(--sx-accent-fill);
+  --checkbox-hover-checked-bg: var(--sx-accent-fill-hover);
+  --checkbox-hover-checked-border-color: var(--sx-accent-fill-hover);
+  --checkbox-checked-background-image: #{escape-svg(form-check-box-svg(#fff))};
+  --checkbox-indeterminate-background-image: #{escape-svg(
+      form-check-indeterminate-svg(#fff)
+    )};
+
   --bg-primary-themed: var(--sx-island);
   --bg-secondary-themed: var(--sx-island-raised);
   --bg-tertiary-themed: var(--sx-row-active);
@@ -241,7 +252,10 @@ body:has(.project-ds-nav-page) {
     background: transparent;
   }
 
-  .project-dash-table {
+  // As specific as the stock dark theme's rule (:root [data-theme]
+  // .project-ds-nav-page .table), which otherwise wins: the selected row
+  // came out Overleaf green. Ours loads later, so it wins the tie.
+  :root & .project-dash-table.table {
     --bs-table-bg: transparent;
     --bs-table-color: var(--sx-fg);
     --bs-table-hover-bg: var(--sx-island-raised);
@@ -352,6 +366,15 @@ body:has(.project-ds-nav-page) {
     --bs-dropdown-link-active-color: var(--sx-selected-fg);
     --bs-dropdown-header-color: var(--sx-muted);
     --bs-dropdown-divider-bg: var(--sx-border);
+    // Stock menus read these: the chosen item was Overleaf green
+    --dropdown-text-color: var(--sx-fg);
+    --dropdown-text-hover: var(--sx-fg);
+    --dropdown-text-secondary: var(--sx-muted);
+    --dropdown-header-text-color: var(--sx-muted);
+    --dropdown-text-active: var(--sx-selected-fg);
+    --dropdown-background-hover: var(--sx-row-active);
+    --dropdown-background-active: var(--sx-selected-bg);
+    --dropdown-border-divider: var(--sx-border);
 
     border-radius: var(--sx-island-radius);
     box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
@@ -385,7 +408,8 @@ body:has(.project-ds-nav-page) {
       align-items: center;
       gap: var(--sx-side-gap);
       min-height: 34px;
-      padding: var(--spacing-02) var(--spacing-08) var(--spacing-02)
+      // the same gutter on the right as on the left: room for the labels
+      padding: var(--spacing-02) var(--sx-side-pad) var(--spacing-02)
         calc(var(--sx-side-pad) + var(--sx-side-chevron)) !important;
       font-size: 0.9375rem;
       line-height: 1.3;

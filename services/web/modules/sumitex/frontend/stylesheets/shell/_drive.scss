@@ -1,0 +1,784 @@
+// The dashboard as Google Drive manages files (frontend/js/drive/): a path
+// or title, a toolbar, folders before projects as a list or a grid of
+// tiles, a right-click menu, the "Move to…" dialog and "+ New".
+
+$drive-row: 48px;
+
+.sx-drive {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  min-height: 100%;
+}
+
+// ---------- heading ----------
+
+.sx-drive-top {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-04);
+}
+
+.sx-drive-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-02);
+  min-width: 0;
+}
+
+.sx-drive-crumbs {
+  display: contents;
+}
+
+.sx-drive-crumb {
+  padding: var(--spacing-02) var(--spacing-04);
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--sx-muted);
+  font-size: 1.375rem;
+  line-height: 1.3;
+
+  &:hover {
+    background: var(--sx-island-raised);
+    color: var(--sx-fg);
+  }
+
+  &.sx-drop {
+    outline: 2px solid var(--sx-accent);
+    background: color-mix(in srgb, var(--sx-accent) 14%, transparent);
+    color: var(--sx-fg);
+  }
+}
+
+.sx-drive-crumb-sep {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.project-list-title.sx-drive-title {
+  margin: 0;
+  padding: var(--spacing-02) var(--spacing-04) var(--spacing-02) 0;
+  font-size: 1.375rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.sx-drive-crumbs + .sx-drive-title {
+  padding-left: var(--spacing-04);
+}
+
+// ---------- toolbar ----------
+
+.sx-drive-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-04);
+  min-height: 40px;
+}
+
+.sx-drive-search {
+  flex: 1 1 280px;
+  max-width: 560px;
+}
+
+.sx-drive-controls,
+.sx-drive-selection,
+.sx-drive-sort,
+.sx-drive-layout {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-02);
+}
+
+.sx-drive-controls {
+  margin-left: auto;
+  gap: var(--spacing-04);
+}
+
+.sx-drive-layout {
+  padding: 2px;
+  border: 1px solid var(--sx-border);
+  border-radius: 999px;
+}
+
+.sx-drive-selection {
+  margin-left: auto;
+  padding: 2px var(--spacing-03) 2px 2px;
+  border-radius: 999px;
+  background: var(--sx-selected-bg);
+  color: var(--sx-selected-fg);
+}
+
+.sx-drive-selection-count {
+  margin-right: var(--spacing-03);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sx-drive-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: 18px;
+
+  &:hover {
+    background: var(--sx-island-raised);
+  }
+
+  &.active {
+    background: var(--sx-selected-bg);
+    color: var(--sx-selected-fg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 1px;
+  }
+}
+
+.sx-drive-selection .sx-drive-icon-button:hover {
+  background: color-mix(in srgb, var(--sx-selected-fg) 14%, transparent);
+}
+
+.sx-drive-sort-note {
+  color: var(--sx-muted);
+  font-size: var(--font-size-02);
+}
+
+// ---------- the content: list or grid ----------
+
+.sx-drive-content {
+  position: relative;
+  flex: 1;
+  min-height: 50vh;
+  padding-bottom: var(--spacing-09);
+
+  [data-drive-key] {
+    user-select: none;
+    cursor: default;
+
+    &:focus-visible {
+      outline: 2px solid var(--sx-accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.sx-drive-empty {
+  margin: var(--spacing-10) auto;
+  color: var(--sx-muted);
+  text-align: center;
+}
+
+.sx-drive-box {
+  position: absolute;
+  z-index: 5;
+  border: 1px solid var(--sx-accent);
+  background: color-mix(in srgb, var(--sx-accent) 14%, transparent);
+  pointer-events: none;
+}
+
+.sx-drive-name {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--sx-fg);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--sx-fg);
+    text-decoration: none;
+  }
+}
+
+// Over the page's link colours (visited ones too)
+.sx-drive a.sx-drive-name {
+  &,
+  &:visited,
+  &:hover {
+    color: inherit;
+    text-decoration: none;
+  }
+}
+
+.sx-drive-star {
+  flex: none;
+  color: var(--sx-warning);
+}
+
+.sx-drive-mark {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.sx-drive-folder-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--sx-muted);
+}
+
+.sx-drive-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--sx-muted);
+  opacity: 0;
+
+  &:hover {
+    background: color-mix(in srgb, var(--sx-fg) 10%, transparent);
+    color: var(--sx-fg);
+  }
+}
+
+[data-drive-key]:hover .sx-drive-more,
+[data-drive-key]:focus-within .sx-drive-more,
+[data-drive-key].sx-selected .sx-drive-more {
+  opacity: 1;
+}
+
+// The list: one grid of columns for the head and every row
+
+.sx-drive-table {
+  --sx-drive-columns: 40px minmax(0, 1fr) 160px 230px 44px;
+
+  &.sx-drive-with-where {
+    --sx-drive-columns: 40px minmax(0, 1fr) 140px 210px minmax(0, 200px) 44px;
+  }
+}
+
+.sx-drive-row {
+  display: grid;
+  grid-template-columns: var(--sx-drive-columns);
+  align-items: center;
+  min-height: $drive-row;
+  border-bottom: 1px solid var(--sx-border);
+  border-radius: 0;
+
+  &:not(.sx-drive-head):hover {
+    background: var(--sx-island-raised);
+  }
+
+  &.sx-selected,
+  &.sx-selected:hover {
+    background: var(--sx-selected-bg);
+    color: var(--sx-selected-fg);
+
+    .sx-drive-cell {
+      color: var(--sx-selected-fg);
+    }
+  }
+
+  &.sx-drop {
+    background: color-mix(in srgb, var(--sx-accent) 14%, transparent);
+    box-shadow: inset 2px 0 0 var(--sx-accent);
+  }
+}
+
+.sx-drive-head {
+  min-height: 40px;
+  color: var(--sx-muted);
+  font-size: var(--font-size-02);
+  font-weight: 500;
+}
+
+.sx-drive-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-03);
+  min-width: 0;
+  padding: 0 var(--spacing-03);
+  overflow: hidden;
+  color: var(--sx-muted);
+  white-space: nowrap;
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.sx-drive-cell-name {
+  color: var(--sx-fg);
+
+  .sx-thumb {
+    margin-right: 0;
+  }
+}
+
+.sx-drive-cell-check {
+  justify-content: center;
+}
+
+// [type] too: the stock indeterminate rule (.form-check-input[type=checkbox]
+// :indeterminate) would win otherwise and draw it green
+.form-check-input.sx-drive-check[type='checkbox'] {
+  margin: 0;
+
+  // SumiTeX's accent with a white mark, as on the old table (not green)
+  &:checked,
+  &:indeterminate,
+  &:hover:not(:disabled):checked,
+  &:hover:not(:disabled):indeterminate {
+    border-color: var(--sx-accent-fill);
+    background-color: var(--sx-accent-fill);
+  }
+
+  &:checked {
+    background-image: #{escape-svg(form-check-box-svg(#fff))};
+  }
+
+  &:indeterminate {
+    background-image: #{escape-svg(form-check-indeterminate-svg(#fff))};
+  }
+}
+
+.sx-drive-cell-where .sx-folder-chips {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.sx-drive-sort-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-02);
+  padding: var(--spacing-01) var(--spacing-03);
+  margin-left: calc(-1 * var(--spacing-03));
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-weight: 500;
+
+  &:hover,
+  &.active {
+    color: var(--sx-fg);
+  }
+
+  &:hover {
+    background: var(--sx-island-raised);
+  }
+}
+
+@include media-breakpoint-down(lg) {
+  .sx-drive-table,
+  .sx-drive-table.sx-drive-with-where {
+    --sx-drive-columns: 40px minmax(0, 1fr) 120px 44px;
+  }
+
+  .sx-drive-cell-date,
+  .sx-drive-cell-where {
+    display: none;
+  }
+}
+
+@include media-breakpoint-down(md) {
+  .sx-drive-table,
+  .sx-drive-table.sx-drive-with-where {
+    --sx-drive-columns: 36px minmax(0, 1fr) 44px;
+  }
+
+  .sx-drive-cell-owner {
+    display: none;
+  }
+}
+
+// The grid: folders as slim tiles, projects as pictures of their first page
+
+// h2 too: the site's own h2 rule is more specific than a class
+.sx-drive h2.sx-drive-section {
+  margin: var(--spacing-05) 0 var(--spacing-04);
+  color: var(--sx-fg);
+  font-family: inherit;
+  font-size: var(--font-size-03);
+  font-weight: 500;
+  line-height: 1.4;
+
+  section:first-child > & {
+    margin-top: 0;
+  }
+}
+
+.sx-drive-folder-grid,
+.sx-drive-tile-grid {
+  display: grid;
+  gap: var(--spacing-05);
+}
+
+.sx-drive-folder-grid {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.sx-drive-tile-grid {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+}
+
+.sx-drive-folder-tile,
+.sx-drive-tile {
+  border: 1px solid var(--sx-border);
+  border-radius: 12px;
+  background: var(--sx-island-raised);
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--sx-fg) 30%, transparent);
+  }
+
+  &.sx-selected {
+    border-color: var(--sx-accent);
+    background: var(--sx-selected-bg);
+    color: var(--sx-selected-fg);
+  }
+
+  &.sx-drop {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: -1px;
+    background: color-mix(in srgb, var(--sx-accent) 16%, var(--sx-island-raised));
+  }
+}
+
+.sx-drive-folder-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-04);
+  height: 52px;
+  padding: 0 var(--spacing-03) 0 var(--spacing-05);
+}
+
+.sx-drive-tile {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sx-drive-tile-preview {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  margin: var(--spacing-03) var(--spacing-03) 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--sx-sunken);
+}
+
+.sx-thumb.sx-thumb-large {
+  display: block;
+  width: 72%;
+  aspect-ratio: 1 / 1.414;
+  margin: 10% auto 0;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px var(--sx-border),
+    0 6px 18px rgb(0 0 0 / 18%);
+
+  &.sx-thumb-blank {
+    background: #fff;
+    opacity: 0.85;
+  }
+}
+
+.sx-drive-tile-check {
+  position: absolute;
+  top: var(--spacing-03);
+  left: var(--spacing-03);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--sx-accent-fill);
+  color: #fff;
+}
+
+.sx-drive-tile-name {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-02);
+  padding: var(--spacing-03) var(--spacing-02) 0 var(--spacing-04);
+}
+
+.sx-drive-tile-meta {
+  overflow: hidden;
+  padding: 0 var(--spacing-04) var(--spacing-04);
+  color: var(--sx-muted);
+  font-size: var(--font-size-02);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .sx-drive-tile.sx-selected & {
+    color: var(--sx-selected-fg);
+  }
+}
+
+// ---------- the menu ----------
+
+.sx-drive-menu {
+  position: fixed;
+  z-index: 1090;
+  min-width: 250px;
+  max-width: 320px;
+  padding: var(--spacing-02) 0;
+  border: 1px solid var(--sx-border);
+  border-radius: 10px;
+  background: var(--sx-island-raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
+  color: var(--sx-fg);
+}
+
+.sx-drive-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-04);
+  width: 100%;
+  padding: var(--spacing-02) var(--spacing-05);
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: start;
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    outline: none;
+    background: var(--sx-selected-bg);
+    color: var(--sx-selected-fg);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.sx-drive-menu-icon {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  font-size: 18px;
+  color: var(--sx-muted);
+
+  .sx-drive-menu-item:hover &,
+  .sx-drive-menu-item:focus-visible & {
+    color: inherit;
+  }
+}
+
+.sx-drive-menu-label {
+  flex: 1;
+}
+
+.sx-drive-menu-keys {
+  padding: 0;
+  background: none;
+  color: var(--sx-muted);
+  font-family: inherit;
+  font-size: var(--font-size-01);
+}
+
+.sx-drive-menu-danger {
+  color: var(--sx-danger);
+
+  .sx-drive-menu-icon {
+    color: inherit;
+  }
+}
+
+.sx-drive-menu-divider {
+  height: 1px;
+  margin: var(--spacing-02) 0;
+  background: var(--sx-border);
+}
+
+// ---------- notices ----------
+
+.sx-drive-notice {
+  position: fixed;
+  bottom: var(--spacing-07);
+  left: 50%;
+  z-index: 1080;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: var(--spacing-04) var(--spacing-06);
+  border-radius: 8px;
+  background: var(--sx-fg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+  color: var(--sx-frame);
+  transform: translateX(-50%);
+}
+
+// ---------- "Move to…" ----------
+
+.sx-move-where {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-03);
+  min-height: 36px;
+  margin-bottom: var(--spacing-03);
+  font-weight: 500;
+}
+
+.sx-move-back,
+.sx-move-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--sx-muted);
+
+  &:hover {
+    background: var(--sx-island-raised);
+    color: var(--sx-fg);
+  }
+}
+
+.sx-move-list {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--spacing-02) 0;
+  overflow-y: auto;
+  border: 1px solid var(--sx-border);
+  border-radius: 8px;
+  list-style: none;
+}
+
+.sx-move-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-04);
+  min-height: 40px;
+  padding: 0 var(--spacing-03) 0 var(--spacing-05);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--sx-island-raised);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: -2px;
+  }
+
+  > svg {
+    flex: none;
+    font-size: 20px;
+    color: var(--sx-muted);
+  }
+
+  .sx-move-open {
+    margin-left: auto;
+  }
+}
+
+.sx-move-chosen,
+.sx-move-chosen:hover {
+  background: var(--sx-selected-bg);
+  color: var(--sx-selected-fg);
+}
+
+.sx-move-off {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.sx-move-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sx-move-naming {
+  cursor: default;
+
+  input {
+    flex: 1;
+  }
+}
+
+.sx-move-empty {
+  padding: var(--spacing-04) var(--spacing-05);
+  color: var(--sx-muted);
+}
+
+.sx-move-note,
+.sx-move-error {
+  margin: var(--spacing-04) 0 0;
+  font-size: var(--font-size-02);
+}
+
+.sx-move-note {
+  color: var(--sx-muted);
+}
+
+.sx-move-error {
+  color: var(--sx-danger);
+}
+
+// ---------- "+ New" in the sidebar ----------
+
+.sx-new-wrapper {
+  padding: var(--spacing-04) var(--spacing-05) var(--spacing-02);
+
+  .new-project-dropdown {
+    display: inline-block;
+  }
+
+  .new-project-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-03);
+    padding: var(--spacing-04) var(--spacing-07) var(--spacing-04) var(--spacing-06);
+    border: 1px solid var(--sx-border);
+    border-radius: 16px;
+    background: var(--sx-island-raised);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 22%);
+    color: var(--sx-fg);
+    font-weight: 500;
+
+    &::before {
+      content: '+';
+      font-size: 1.5rem;
+      font-weight: 300;
+      line-height: 1;
+    }
+
+    &::after {
+      display: none; // no caret
+    }
+
+    &:hover,
+    &:focus-visible,
+    &.show {
+      border-color: var(--sx-border);
+      background: var(--sx-selected-bg);
+      color: var(--sx-selected-fg);
+    }
+  }
+}
+
+// "Your projects" in the sidebar while items are dragged over it
+.project-list-filters li.sx-drop > .sidebar-filter-button {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--sx-accent) 14%, transparent);
+}

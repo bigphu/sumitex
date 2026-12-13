@@ -30,7 +30,13 @@ type GitSyncReposResponse = {
   repos?: GitSyncRepo[]
 }
 
-function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }) {
+function ImportFromGitHubModalContent({
+  handleHide,
+  openProject,
+}: {
+  handleHide: () => void
+  openProject?: (projectId: string) => void // SumiTeX
+}) {
   const { t } = useTranslation()
   const { appName, githubUrl } = getMeta('ol-ExposedSettings') as GitSyncExposedSettings
 
@@ -74,7 +80,9 @@ function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }
       })
     )
       .then(data => {
-        window.location.href = `/project/${data.projectId}`
+        // SumiTeX: openProject also puts it in the open folder
+        if (openProject) openProject(data.projectId)
+        else window.location.href = `/project/${data.projectId}`
       })
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
   }
@@ -204,7 +212,13 @@ function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }
   )
 }
 
-export default function ImportFromGitHubModal({ onHide }: { onHide: () => void }) {
+export default function ImportFromGitHubModal({
+  onHide,
+  openProject,
+}: {
+  onHide: () => void
+  openProject?: (projectId: string) => void // SumiTeX
+}) {
   const { githubSync } = useInstanceFeatures()
   if (!githubSync) {
     return null
@@ -218,7 +232,7 @@ export default function ImportFromGitHubModal({ onHide }: { onHide: () => void }
       onHide={onHide}
       backdrop="static"
     >
-      <ImportFromGitHubModalContent handleHide={onHide} />
+      <ImportFromGitHubModalContent handleHide={onHide} openProject={openProject} />
     </OLModal>
   )
 }

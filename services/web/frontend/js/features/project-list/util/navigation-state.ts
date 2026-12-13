@@ -20,6 +20,8 @@ const FILTER_SEGMENTS: Exclude<Filter, 'all'>[] = [
   'shared',
   'archived',
   'trashed',
+  'starred', // SumiTeX
+  'recent', // SumiTeX
 ]
 
 function isFilterSegment(segment: string): segment is Exclude<Filter, 'all'> {

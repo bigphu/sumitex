@@ -47,6 +47,7 @@ type NewProjectButtonProps = {
   trackingKey?: string
   showAddAffiliationWidget?: boolean
   align?: OLDropdownProps['align']
+  onNewFolder?: () => void // SumiTeX: "+ New" in the sidebar makes folders too
 }
 
 function NewProjectButton({
@@ -56,6 +57,7 @@ function NewProjectButton({
   trackingKey,
   showAddAffiliationWidget,
   align = 'start',
+  onNewFolder,
 }: NewProjectButtonProps) {
   const { t } = useTranslation()
   const { templateLinks } = getMeta('ol-ExposedSettings')
@@ -207,6 +209,17 @@ function NewProjectButton({
         </OLDropdownToggle>
         <OLDropdownMenu>
           <NestableDropdownContextProvider id={id}>
+            {/* SumiTeX */}
+            {onNewFolder && (
+              <>
+                <li role="none">
+                  <OLDropdownItem onClick={() => onNewFolder()}>
+                    New folder
+                  </OLDropdownItem>
+                </li>
+                <OLDropdownDivider />
+              </>
+            )}
             <li role="none">
               <OLDropdownItem
                 onClick={e =>

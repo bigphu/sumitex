@@ -6,7 +6,15 @@ import {
 } from '../../context/project-list-context'
 import TagsList from './tags-list'
 import ProjectsFilterMenu from '../projects-filter-menu'
-import { Archive, Folder, User, Users } from '@phosphor-icons/react' // SumiTeX: an icon for each view
+import {
+  Archive,
+  ClockCounterClockwise,
+  FolderUser,
+  House,
+  Star,
+  Users,
+} from '@phosphor-icons/react' // SumiTeX: an icon for each view
+import { useSidebarDrop } from '@modules/sumitex/frontend/js/drive/use-drive-moves' // SumiTeX
 import { ActivePage } from '../../util/navigation-state'
 
 type SidebarFilterProps = {
@@ -23,12 +31,19 @@ export function SidebarFilter({
   activePage,
 }: SidebarFilterProps) {
   const { selectFilter, filterProjectsCount } = useProjectListContext()
-  const count = filterProjectsCount?.[filter] // SumiTeX
+  // SumiTeX: the view's size (not Recent's); "Your projects" takes drops
+  const count = filter === 'recent' ? undefined : filterProjectsCount?.[filter]
+  const drop = useSidebarDrop(filter)
 
   return (
     <ProjectsFilterMenu filter={filter} activePage={activePage}>
       {isActive => (
-        <li className={isActive ? 'active' : ''}>
+        <li
+          className={classNames(isActive ? 'active' : '', {
+            'sx-drop': drop.over,
+          })}
+          {...drop.props}
+        >
           <button
             className={classNames('sidebar-filter-button', {
               'sidebar-filter-button-with-icon': !!icon,
@@ -59,17 +74,18 @@ export default function SidebarFilters({
   const { t } = useTranslation()
   return (
     <ul className="list-unstyled project-list-filters">
+      {/* SumiTeX: Drive's views */}
       <SidebarFilter
         activePage={activePage}
         filter="all"
-        text={t('projects')}
-        icon={<Folder size={20} />}
+        text="Home"
+        icon={<House size={20} />}
       />
       <SidebarFilter
         activePage={activePage}
         filter="owned"
         text={t('your_projects')}
-        icon={<User size={20} />}
+        icon={<FolderUser size={20} />}
       />
       <SidebarFilter
         activePage={activePage}
@@ -79,8 +95,20 @@ export default function SidebarFilters({
       />
       <SidebarFilter
         activePage={activePage}
+        filter="recent"
+        text="Recent"
+        icon={<ClockCounterClockwise size={20} />}
+      />
+      <SidebarFilter
+        activePage={activePage}
+        filter="starred"
+        text="Starred"
+        icon={<Star size={20} />}
+      />
+      <SidebarFilter
+        activePage={activePage}
         filter="archived"
-        text={t('archived_projects')}
+        text="Archived" // SumiTeX: as its page title
         icon={<Archive size={20} />}
       />
       <li aria-hidden="true">

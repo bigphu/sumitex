@@ -1,6 +1,10 @@
 import AnonymousEditorRouter from './app/src/AnonymousEditorRouter.mjs'
 import GuideRouter from './app/src/GuideRouter.mjs'
 import FolderOrderRouter from './app/src/FolderOrderRouter.mjs'
+import FolderRouter from './app/src/folders/FolderRouter.mjs'
+import FolderManager from './app/src/folders/FolderManager.mjs'
+import DriveRouter from './app/src/drive/DriveRouter.mjs'
+import DriveManager from './app/src/drive/DriveManager.mjs'
 import ThumbnailRouter, { deleteThumbnail } from './app/src/ThumbnailRouter.mjs'
 import { ensureGuideMember } from './app/src/GuideManager.mjs'
 
@@ -11,7 +15,12 @@ import { ensureGuideMember } from './app/src/GuideManager.mjs'
  * - Saving after an anonymous edit (AnonymousEditorRouter.mjs)
  * - The SumiTeX guide: the handbook shared with everyone, and a playground
  *   per user (GuideManager.mjs, GuideRouter.mjs)
+ * - The dashboard's folders, as Google Drive has them (folders/): the
+ *   routes, and hooks that give Overleaf's dashboard, editor, copies,
+ *   deletions and "leave project" folders in place of tags
  * - The order of the dashboard's folders (FolderOrderRouter.mjs)
+ * - Stars and each user's recent opens for the dashboard (drive/), with
+ *   the projectOpened hook from the editor
  * - Project thumbnails for the dashboard (ThumbnailRouter.mjs), removed when
  *   a project is deleted for good (the projectExpired hook)
  *
@@ -25,6 +34,8 @@ const SumitexModule = {
     apply(webRouter, privateApiRouter, publicApiRouter) {
       GuideRouter.apply(webRouter, privateApiRouter, publicApiRouter)
       FolderOrderRouter.apply(webRouter)
+      FolderRouter.apply(webRouter)
+      DriveRouter.apply(webRouter)
       ThumbnailRouter.apply(webRouter)
     },
   },
@@ -37,6 +48,33 @@ const SumitexModule = {
       // A project deleted for good: its dashboard thumbnail goes with it
       async projectExpired(projectId) {
         await deleteThumbnail(projectId)
+      },
+      // Folders in place of Overleaf's tags (folders/folder-rules.mjs)
+      async getDashboardFolders(userId) {
+        await FolderManager.convertNewTags(userId)
+        return await FolderManager.listForUser(userId)
+      },
+      async projectOwnershipTransferred(projectId, previousOwnerId, newOwnerId) {
+        await FolderManager.ownerChanged(projectId, previousOwnerId, newOwnerId)
+      },
+      async getProjectFolders(userId, projectId) {
+        return await FolderManager.foldersForProject(userId, projectId)
+      },
+      async placeProjectCopy(userId, projectId, folderIds) {
+        await FolderManager.placeCopy(userId, projectId, folderIds)
+        return true
+      },
+      async projectSoftDeleted(projectId) {
+        await FolderManager.forgetProject(projectId)
+        await DriveManager.forgetProject(projectId)
+      },
+      async userLeftProject(userId, projectId) {
+        await FolderManager.forgetShortcutsOf(userId, projectId)
+        await DriveManager.forgetUserProject(userId, projectId)
+      },
+      // Stars and Recent on the dashboard (drive/drive-rules.mjs)
+      async projectOpened(userId, projectId) {
+        await DriveManager.markOpened(userId, projectId)
       },
     },
   },

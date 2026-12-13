@@ -320,9 +320,10 @@
   }
 }
 
-// ---------- the Folders column ----------
+// ---------- the Folders column (and the Drive list's Location) ----------
 
-.project-dash-table {
+.project-dash-table,
+.sx-drive-table {
   @include media-breakpoint-up(lg) {
     .dash-cell-name {
       width: 30%;
@@ -359,6 +360,11 @@
     button {
       border: none;
       background: none;
+      color: var(--content-secondary-themed);
+    }
+
+    // A shortcut: the arrow after the name, as Google Drive marks them
+    .sx-folder-chip-shortcut {
       color: var(--content-secondary-themed);
     }
 
