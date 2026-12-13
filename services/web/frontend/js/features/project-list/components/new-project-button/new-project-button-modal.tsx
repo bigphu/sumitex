@@ -6,6 +6,8 @@ import { Nullable } from '../../../../../../types/utils'
 import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
 import { useLocation } from '@/shared/hooks/use-location'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
+import { addProjectsToTag } from '../../util/api' // SumiTeX
+import { captureException } from '@/infrastructure/error-reporter' // SumiTeX
 
 const UploadProjectModal = lazy(() => import('./upload-project-modal'))
 const ImportDocumentModal = lazy(() => import('./import-document-modal'))
@@ -36,31 +38,44 @@ function NewProjectButtonModal({
   )
   const ImportProjectFromGithubModalWrapper: JSXElementConstructor<{
     onHide: () => void
+    openProject?: (projectId: string) => void // SumiTeX
   }> = importProjectFromGithubModalWrapper?.import.default
   const [importProjectFromGitlabModalWrapper] = importOverleafModules(
     'importProjectFromGitlabModalWrapper'
   )
   const ImportProjectFromGitlabModalWrapper: JSXElementConstructor<{
     onHide: () => void
+    openProject?: (projectId: string) => void // SumiTeX
   }> = importProjectFromGitlabModalWrapper?.import.default
   const [importProjectFromGiteaModalWrapper] = importOverleafModules(
     'importProjectFromGiteaModalWrapper'
   )
   const ImportProjectFromGiteaModalWrapper: JSXElementConstructor<{
     onHide: () => void
+    openProject?: (projectId: string) => void // SumiTeX
   }> = importProjectFromGiteaModalWrapper?.import.default
 
   const location = useLocation()
 
+  // SumiTeX: a project made while a folder is open goes into that folder,
+  // whichever way it was made (upload, import), before the editor opens
   const openProject = useCallback(
-    (projectId: string, convertedFrom?: string) => {
+    async (projectId: string, convertedFrom?: string) => {
+      for (const tag of initialTags ?? []) {
+        try {
+          await addProjectsToTag(tag._id, [projectId])
+        } catch (err) {
+          captureException(err as Error)
+        }
+      }
+
       const url = convertedFrom
         ? `/project/${projectId}?converted-from=${convertedFrom}`
         : `/project/${projectId}`
 
       location.assign(url)
     },
-    [location]
+    [location, initialTags]
   )
 
   switch (modal) {
@@ -95,11 +110,26 @@ function NewProjectButtonModal({
         </Suspense>
       )
     case 'import_from_github':
-      return <ImportProjectFromGithubModalWrapper onHide={onHide} />
+      return (
+        <ImportProjectFromGithubModalWrapper
+          onHide={onHide}
+          openProject={openProject} // SumiTeX
+        />
+      )
     case 'import_from_gitlab':
-      return <ImportProjectFromGitlabModalWrapper onHide={onHide} />
+      return (
+        <ImportProjectFromGitlabModalWrapper
+          onHide={onHide}
+          openProject={openProject} // SumiTeX
+        />
+      )
     case 'import_from_gitea':
-      return <ImportProjectFromGiteaModalWrapper onHide={onHide} />
+      return (
+        <ImportProjectFromGiteaModalWrapper
+          onHide={onHide}
+          openProject={openProject} // SumiTeX
+        />
+      )
     default:
       return null
   }

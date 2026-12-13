@@ -670,10 +670,14 @@ const _ProjectController = {
               : await ProjectController._refreshFeatures(req, user)
           })(),
           learnedWords: SpellingHandler.promises.getUserDictionary(userId),
-          projectTags: TagsHandler.promises.getTagsForProject(
-            userId,
-            projectId
-          ),
+          // SumiTeX: the dashboard folders it is in, or Overleaf's tags
+          projectTags: Modules.promises.hooks
+            .fire('getProjectFolders', userId, projectId)
+            .then(
+              ([folders]) =>
+                folders ??
+                TagsHandler.promises.getTagsForProject(userId, projectId)
+            ),
           userHasInstitutionLicence: InstitutionsFeatures.promises
             .hasLicence(userId)
             .catch(err => {
@@ -874,6 +878,12 @@ const _ProjectController = {
         .catch(err =>
           logger.error({ err, projectId }, 'failed to mark project as opened')
         )
+      // SumiTeX: each user's own "Recent" on the dashboard
+      if (userId) {
+        Modules.promises.hooks
+          .fire('projectOpened', userId, projectId)
+          .catch(err => logger.error({ err, projectId }, 'projectOpened hook failed'))
+      }
       SplitTestSessionHandler.promises
         .sessionMaintenance(req, userId ? user : null)
         .catch(err =>

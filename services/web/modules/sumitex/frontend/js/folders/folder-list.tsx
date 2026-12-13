@@ -4,13 +4,13 @@
  *
  * - Folders show as a tree; a chevron folds a folder's subfolders away, and
  *   which ones are folded is remembered in this browser.
- * - Opening a folder lists its projects and those in its subfolders, with
- *   that total beside the name.
- * - Drag projects (a row, or every selected row) onto a folder to add them.
+ * - Opening a folder shows what's in it (drive/drive-view.tsx); the count
+ *   beside the name includes its subfolders' projects.
+ * - Drag projects (or a selection) onto a folder to move them there.
  * - Drag a folder onto the middle of another to move it inside; onto the
  *   upper or lower edge of a folder to put it just before or after it; onto
- *   the "Folders" heading to make it the first folder, or onto "Not in a
- *   folder" to make it the last. The order is the user's own
+ *   the "Folders" heading to make it the first folder; onto "Your projects"
+ *   to move it to the top. The order is the user's own
  *   (use-folder-order.ts). A drop that isn't allowed (inside itself, too
  *   deep) shows why and does nothing.
  * - Each folder's menu: New subfolder, Edit, Move to top level, Delete.
@@ -57,10 +57,15 @@ import {
 import { useFolderOrder } from './use-folder-order'
 import { PROJECTS_DRAG_TYPE, draggedProjects } from './drag-projects'
 
-const FOLDER_DRAG_TYPE = 'application/x-sumitex-folder'
-
-// The folder being dragged; dragover can't read the drag data itself
-let draggedFolder: string | null = null
+// Shared with the main area's drags (drive/drag-items.ts)
+import {
+  FOLDER_DRAG_TYPE,
+  ITEMS_DRAG_TYPE,
+  droppedItems,
+  getDraggedFolder,
+  setDraggedFolder,
+} from '../drive/drag-items'
+import { useDriveMoves } from '../drive/use-drive-moves'
 
 // Where a dragged folder would land: inside a folder, or next to one
 type Place = FolderPlace | 'into'
@@ -89,7 +94,6 @@ export default function FolderList() {
   const {
     tags,
     projectsPerTag,
-    untaggedProjectsCount,
     selectedTagId,
     selectTag,
     moveTagInView,
@@ -115,6 +119,7 @@ export default function FolderList() {
     false
   )
   const [drop, setDrop] = useState<DropState>(null)
+  const { moveTo } = useDriveMoves()
   const [notice, setNotice] = useState<string | null>(null)
 
   const toggle = useCallback(
@@ -243,10 +248,14 @@ export default function FolderList() {
       const types = Array.from(event.dataTransfer.types)
       let problem: string | null = null
       let place: Place = 'into'
+      const draggedFolder = getDraggedFolder()
       if (types.includes(FOLDER_DRAG_TYPE) && draggedFolder) {
         place = edge ?? (target ? placeOn(event) : 'into')
         problem = placeProblem(draggedFolder, place, target)
-      } else if (!types.includes(PROJECTS_DRAG_TYPE) || target === null) {
+      } else if (
+        !(types.includes(PROJECTS_DRAG_TYPE) || types.includes(ITEMS_DRAG_TYPE)) ||
+        target === null
+      ) {
         return
       }
       event.preventDefault()
@@ -273,6 +282,11 @@ export default function FolderList() {
         else runPlace(folder, place, target ?? undefined)
         return
       }
+      // From the main area: projects and folders, moved as there
+      if (event.dataTransfer.types.includes(ITEMS_DRAG_TYPE) && target) {
+        moveTo(target, droppedItems(event))
+        return
+      }
       const projects = draggedProjects(event)
       if (projects.length && target) addProjects(target, projects)
     },
@@ -281,12 +295,12 @@ export default function FolderList() {
   const dragFolder = (tagId: string) => ({
     draggable: true,
     onDragStart: (event: React.DragEvent) => {
-      draggedFolder = tagId
+      setDraggedFolder(tagId)
       event.dataTransfer.setData(FOLDER_DRAG_TYPE, tagId)
       event.dataTransfer.effectAllowed = 'move'
     },
     onDragEnd: () => {
-      draggedFolder = null
+      setDraggedFolder(null)
       setDrop(null)
     },
   })
@@ -468,31 +482,11 @@ export default function FolderList() {
           {notice}
         </li>
       )}
-      {tags.length > 0 && (
-        <li
-          className={classNames(
-            'tag untagged',
-            { active: selectedTagId === UNCATEGORIZED_KEY },
-            dropClass('last')
-          )}
-          {...dropHandlers(null, 'last')}
-        >
-          <button
-            type="button"
-            className="tag-name"
-            aria-label={`${t('uncategorized')} (${untaggedProjectsCount})`}
-            onClick={() => selectTag(UNCATEGORIZED_KEY)}
-          >
-            <span className="name">{t('uncategorized')}</span>
-            <Count n={untaggedProjectsCount} />
-          </button>
-        </li>
-      )}
       {tags.length > 0 && !hintDismissed && (
         <li className="sx-folders-hint">
-          Drag a project onto a folder to add it. Drag a folder onto another to
-          nest it (up to {MAX_FOLDER_DEPTH} levels), or onto its top or bottom
-          edge to put it before or after.
+          Drag projects onto a folder to move them there. Drag a folder onto
+          another to nest it (up to {MAX_FOLDER_DEPTH} levels), or onto its top
+          or bottom edge to put it before or after.
           <button
             type="button"
             className="sx-folders-hint-close"

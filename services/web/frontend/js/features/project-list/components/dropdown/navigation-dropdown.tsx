@@ -83,11 +83,13 @@ function NavigationDropdown({
   const referencesTrashActive = activePage === 'library' && trashActive
   const isTrashActive = projectsTrashActive || referencesTrashActive
   const filterTranslations = useRef<Record<Filter, string>>({
-    all: t('all_projects'),
+    all: 'Home', // SumiTeX
     owned: t('your_projects'),
     shared: t('shared_with_you'),
     archived: t('archived_projects'),
     trashed: t('trashed_projects'),
+    starred: 'Starred', // SumiTeX
+    recent: 'Recent', // SumiTeX
   })
 
   useEffect(() => {
@@ -121,7 +123,7 @@ function NavigationDropdown({
       <li role="none">
         <Item
           filter="all"
-          text={t('all_projects')}
+          text="Home" // SumiTeX: the sidebar's names
           activePage={activePage}
           leadingIcon={<Folder size={20} />}
         />
@@ -138,6 +140,23 @@ function NavigationDropdown({
         <Item
           filter="shared"
           text={t('shared_with_you')}
+          activePage={activePage}
+          leadingIcon={<OLDropdownItem.EmptyLeadingIcon />}
+        />
+      </li>
+      {/* SumiTeX: Drive's views, as in the sidebar */}
+      <li role="none">
+        <Item
+          filter="recent"
+          text="Recent"
+          activePage={activePage}
+          leadingIcon={<OLDropdownItem.EmptyLeadingIcon />}
+        />
+      </li>
+      <li role="none">
+        <Item
+          filter="starred"
+          text="Starred"
           activePage={activePage}
           leadingIcon={<OLDropdownItem.EmptyLeadingIcon />}
         />

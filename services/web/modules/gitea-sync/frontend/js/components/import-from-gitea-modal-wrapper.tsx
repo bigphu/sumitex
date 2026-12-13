@@ -30,7 +30,13 @@ type GitSyncReposResponse = {
   repos?: GitSyncRepo[]
 }
 
-function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void }) {
+function ImportFromGiteaModalContent({
+  handleHide,
+  openProject,
+}: {
+  handleHide: () => void
+  openProject?: (projectId: string) => void // SumiTeX
+}) {
   const { t } = useTranslation()
   const { appName, giteaUrl } = getMeta('ol-ExposedSettings') as GitSyncExposedSettings
 
@@ -74,7 +80,9 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
       })
     )
       .then(data => {
-        window.location.href = `/project/${data.projectId}`
+        // SumiTeX: openProject also puts it in the open folder
+        if (openProject) openProject(data.projectId)
+        else window.location.href = `/project/${data.projectId}`
       })
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
   }
@@ -193,7 +201,13 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
   )
 }
 
-export default function ImportFromGiteaModal({ onHide }: { onHide: () => void }) {
+export default function ImportFromGiteaModal({
+  onHide,
+  openProject,
+}: {
+  onHide: () => void
+  openProject?: (projectId: string) => void // SumiTeX
+}) {
   const { giteaSync } = useInstanceFeatures()
   if (!giteaSync) {
     return null
@@ -207,7 +221,7 @@ export default function ImportFromGiteaModal({ onHide }: { onHide: () => void })
       onHide={onHide}
       backdrop="static"
     >
-      <ImportFromGiteaModalContent handleHide={onHide} />
+      <ImportFromGiteaModalContent handleHide={onHide} openProject={openProject} />
     </OLModal>
   )
 }

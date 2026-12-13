@@ -310,7 +310,7 @@ async function projectListPage(req, res, next) {
     )
   }
 
-  const tags = await TagsHandler.promises.getAllTags(userId)
+  const tags = await _dashboardFolders(userId) // SumiTeX
 
   /** @type {{ list: any[], allInReconfirmNotificationPeriods?: any[], error?: any }} */
   let userEmailsData = {
@@ -744,7 +744,7 @@ async function _getProjects(
       userId,
       'name lastUpdated lastUpdatedBy publicAccesLevel archived trashed owner_ref tokens'
     ),
-    TagsHandler.promises.getAllTags(userId),
+    _dashboardFolders(userId), // SumiTeX
   ])
   const [allProjects, tags] = results
   const formattedProjects = _formatProjects(allProjects, userId)
@@ -821,6 +821,20 @@ function _formatProjects(projects, userId) {
   }
 
   return formattedProjects
+}
+
+/**
+ * SumiTeX: the dashboard's folders (modules/sumitex, folders/), in the tag
+ * shape; Overleaf's tags when no module provides them.
+ * @param {string} userId
+ * @return {Promise<MongoTag[]>}
+ */
+async function _dashboardFolders(userId) {
+  const [folders] = await Modules.promises.hooks.fire(
+    'getDashboardFolders',
+    userId
+  )
+  return folders ?? (await TagsHandler.promises.getAllTags(userId))
 }
 
 /**

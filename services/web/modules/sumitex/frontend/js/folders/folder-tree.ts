@@ -93,6 +93,17 @@ export function folderAndDescendants(tags: Tag[], tagId: string): string[] {
   return ids
 }
 
+/** The projects that live in a folder (not its shortcuts) */
+export function homeProjectIds(tag: Tag): string[] {
+  const shortcuts = new Set(tag.shortcut_ids ?? [])
+  return (tag.project_ids ?? []).filter(id => !shortcuts.has(id))
+}
+
+/** The folder a project lives in (its home), if any */
+export function homeOf(tags: Tag[], projectId: string): Tag | undefined {
+  return tags.find(tag => homeProjectIds(tag).includes(projectId))
+}
+
 /** The projects in a folder or its subfolders */
 export function folderProjectIds(tags: Tag[], tagId: string): Set<string> {
   const ids = new Set<string>()

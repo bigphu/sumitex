@@ -30,8 +30,14 @@ import useAsync from '../../../shared/hooks/use-async'
 import { getProjects } from '../util/api'
 import {
   folderProjectIds,
+  homeProjectIds,
   parentOf,
 } from '@modules/sumitex/frontend/js/folders/folder-tree' // SumiTeX
+import {
+  isStarred,
+  openedAt,
+  useDriveVersion,
+} from '@modules/sumitex/frontend/js/drive/drive-store' // SumiTeX
 import sortProjects from '../util/sort-projects'
 import {
   getInitialNavigationState,
@@ -50,7 +56,14 @@ import { useLocation } from '@/shared/hooks/use-location'
 
 const MAX_PROJECT_PER_PAGE = 20
 
-export type Filter = 'all' | 'owned' | 'shared' | 'archived' | 'trashed'
+export type Filter =
+  | 'all'
+  | 'owned'
+  | 'shared'
+  | 'archived'
+  | 'trashed'
+  | 'starred' // SumiTeX: Drive-style views (modules/sumitex drive/)
+  | 'recent' // SumiTeX
 type FilterMap = {
   [key in Filter]: Partial<Project> | ((project: Project) => boolean) // eslint-disable-line no-unused-vars
 }
@@ -76,6 +89,10 @@ const filters: FilterMap = {
   trashed: {
     trashed: true,
   },
+  // SumiTeX: your starred projects, and those you've opened, newest first
+  starred: project =>
+    !isArchivedOrTrashed(project) && isStarred('project', project.id),
+  recent: project => !project.trashed && openedAt(project.id) !== undefined,
 }
 
 export const UNCATEGORIZED_KEY = 'uncategorized'
@@ -182,6 +199,8 @@ export function ProjectListProvider({
     olTags.map(tag => ({ ...tag, name: tag.name ?? '' }))
   )
 
+  const driveVersion = useDriveVersion() // SumiTeX
+
   const [searchText, setSearchText] = useState('')
 
   const {
@@ -230,8 +249,12 @@ export function ProjectListProvider({
       } else {
         const tag = tags.find(tag => tag._id === selectedTagId)
         if (tag) {
-          // SumiTeX: a folder lists the projects in its subfolders too
-          const inFolder = folderProjectIds(tags, tag._id)
+          // SumiTeX: as in Drive, a folder lists the projects that are in
+          // it (its subfolders show as rows above them); a search looks
+          // through its subfolders too
+          const inFolder = searchText.length
+            ? folderProjectIds(tags, tag._id)
+            : new Set(tag.project_ids ?? [])
           filteredProjects = filteredProjects.filter(
             p => !isArchivedOrTrashed(p) && inFolder.has(p.id)
           )
@@ -241,12 +264,26 @@ export function ProjectListProvider({
       }
     } else {
       filteredProjects = arrayFilter(filteredProjects, filters[filter])
+      // SumiTeX: as Drive's My Drive, "Your projects" is the top of your
+      // folders: projects that live in a folder are shown in it (a search
+      // still finds them all)
+      if (filter === 'owned' && !searchText.length) {
+        const inFolders = new Set(tags.flatMap(homeProjectIds))
+        filteredProjects = filteredProjects.filter(p => !inFolders.has(p.id))
+      }
     }
 
     if (prevSortRef.current !== sort) {
       filteredProjects = sortProjects(filteredProjects, sort)
       const loadedProjectsSorted = sortProjects(loadedProjects, sort)
       setLoadedProjects(loadedProjectsSorted)
+    }
+
+    // SumiTeX: Recent is in the order you opened them
+    if (filter === 'recent' && selectedTagId === undefined) {
+      filteredProjects = [...filteredProjects].sort((a, b) =>
+        (openedAt(b.id) ?? '').localeCompare(openedAt(a.id) ?? '')
+      )
     }
 
     if (filteredProjects.length > maxVisibleProjects) {
@@ -281,6 +318,7 @@ export function ProjectListProvider({
     setSelectedTagId,
     searchText,
     sort,
+    driveVersion, // SumiTeX: stars and recent opens
   ])
 
   useEffect(() => {
@@ -408,7 +446,7 @@ export function ProjectListProvider({
           arrayFilter(loadedProjects, filters[name]).length,
         ])
       ) as Record<Filter, number>,
-    [loadedProjects]
+    [loadedProjects, driveVersion] // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   const selectFilter = useCallback(
@@ -494,34 +532,65 @@ export function ProjectListProvider({
     [setTags]
   )
 
+  // SumiTeX: as the server does (folders/folder-rules.mjs): your own
+  // project moves into the folder, out of the one it lived in; someone
+  // else's gets a shortcut there
+  // A project not listed yet is one just made (a copy), so it is yours
+  const ownsProject = useCallback(
+    (projectId: string) => {
+      const project = loadedProjects.find(project => project.id === projectId)
+      return project ? project.accessLevel === 'owner' : true
+    },
+    [loadedProjects]
+  )
+
   const addProjectToTagInView = useCallback(
     (tagId: string, projectId: string) => {
-      setTags(tags => {
-        const updatedTags = [...tags]
-        for (const tag of updatedTags) {
+      const own = ownsProject(projectId)
+      setTags(tags =>
+        tags.map(tag => {
+          const ids = tag.project_ids || []
+          const shortcuts = tag.shortcut_ids || []
           if (tag._id === tagId) {
-            tag.project_ids = uniq([...(tag.project_ids || []), projectId])
+            const livesHere = ids.includes(projectId) && !shortcuts.includes(projectId)
+            return {
+              ...tag,
+              project_ids: uniq([...ids, projectId]),
+              shortcut_ids:
+                own || livesHere
+                  ? without(shortcuts, projectId)
+                  : uniq([...shortcuts, projectId]),
+            }
           }
-        }
-        return updatedTags
-      })
+          // It lived in another folder: it has moved out
+          if (own && ids.includes(projectId) && !shortcuts.includes(projectId)) {
+            return { ...tag, project_ids: without(ids, projectId) }
+          }
+          return tag
+        })
+      )
     },
-    [setTags]
+    [setTags, ownsProject]
   )
 
   const removeProjectFromTagInView = useCallback(
     (tagId: string, projectId: string) => {
-      setTags(tags => {
-        const updatedTags = [...tags]
-        for (const tag of updatedTags) {
-          if (tag._id === tagId) {
-            tag.project_ids = without(tag.project_ids || [], projectId)
+      const own = ownsProject(projectId)
+      setTags(tags =>
+        tags.map(tag => {
+          if (tag._id !== tagId) return tag
+          const shortcuts = tag.shortcut_ids || []
+          // Someone else's project living here stays (only its owner moves it)
+          if (!own && !shortcuts.includes(projectId)) return tag
+          return {
+            ...tag,
+            project_ids: without(tag.project_ids || [], projectId),
+            shortcut_ids: without(shortcuts, projectId),
           }
-        }
-        return updatedTags
-      })
+        })
+      )
     },
-    [setTags]
+    [setTags, ownsProject]
   )
 
   const addClonedProjectToViewData = useCallback(

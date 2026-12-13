@@ -8,6 +8,7 @@ import OwnershipTransferHandler from './OwnershipTransferHandler.mjs'
 import SessionManager from '../Authentication/SessionManager.mjs'
 import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import TagsHandler from '../Tags/TagsHandler.mjs'
+import Modules from '../../infrastructure/Modules.mjs' // SumiTeX
 import Errors from '../Errors/Errors.js'
 import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
@@ -619,6 +620,8 @@ async function _removeUserIdFromProject(projectId, userId) {
     userId
   )
   await TagsHandler.promises.removeProjectFromAllTags(userId, projectId)
+  // SumiTeX: and their shortcuts to it in dashboard folders
+  await Modules.promises.hooks.fire('userLeftProject', userId, projectId)
 }
 
 const getShareTokensSchema = z.object({

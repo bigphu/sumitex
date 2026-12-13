@@ -243,6 +243,12 @@ async function deleteProject(projectId, options = {}) {
           )
         })
     }
+    // SumiTeX: and leaves every dashboard folder
+    Modules.promises.hooks
+      .fire('projectSoftDeleted', projectId)
+      .catch(err => {
+        logger.err({ err, projectId }, 'failed to remove project from folders')
+      })
 
     const deleterData = {
       deletedAt: new Date(),

@@ -9,19 +9,25 @@ export function getProjects(sortBy: Sort): Promise<GetProjectsResponseBody> {
   return postJSON('/api/project', { body: { sort: sortBy } })
 }
 
+// SumiTeX: these call the dashboard folder routes (modules/sumitex,
+// folders/FolderRouter.mjs), which answer as the tag routes did. Putting
+// your own project in a folder moves it there; someone else's gets a
+// shortcut.
+const FOLDERS = '/sumitex/folders'
+
 export function createTag(
   name: string,
   color?: string,
   parentId?: string | null // SumiTeX: a folder inside another
 ): Promise<Tag> {
-  return postJSON(`/tag`, {
+  return postJSON(FOLDERS, {
     body: { name, color, ...(parentId ? { parentId } : {}) },
   })
 }
 
 // SumiTeX: move a folder inside another, or to the top (parentId null)
 export function moveTag(tagId: string, parentId: string | null) {
-  return postJSON(`/tag/${tagId}/move`, { body: { parentId } })
+  return postJSON(`${FOLDERS}/${tagId}/move`, { body: { parentId } })
 }
 
 export function editTag(
@@ -29,17 +35,17 @@ export function editTag(
   newTagName: string,
   newTagColor?: string
 ) {
-  return postJSON(`/tag/${tagId}/edit`, {
+  return postJSON(`${FOLDERS}/${tagId}/edit`, {
     body: { name: newTagName, color: newTagColor },
   })
 }
 
 export function deleteTag(tagId: string) {
-  return deleteJSON(`/tag/${tagId}`)
+  return deleteJSON(`${FOLDERS}/${tagId}`)
 }
 
 export function addProjectsToTag(tagId: string, projectIds: string[]) {
-  return postJSON(`/tag/${tagId}/projects`, {
+  return postJSON(`${FOLDERS}/${tagId}/projects`, {
     body: {
       projectIds,
     },
@@ -47,11 +53,13 @@ export function addProjectsToTag(tagId: string, projectIds: string[]) {
 }
 
 export function removeProjectFromTag(tagId: string, projectId: string) {
-  return deleteJSON(`/tag/${tagId}/project/${projectId}`)
+  return postJSON(`${FOLDERS}/${tagId}/projects/remove`, {
+    body: { projectIds: [projectId] },
+  })
 }
 
 export function removeProjectsFromTag(tagId: string, projectIds: string[]) {
-  return postJSON(`/tag/${tagId}/projects/remove`, {
+  return postJSON(`${FOLDERS}/${tagId}/projects/remove`, {
     body: {
       projectIds,
     },
