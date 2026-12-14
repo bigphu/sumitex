@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Download an image from a registry into a file that `docker load` reads,
+without Docker. Used by deploy/relay-image.
+
+    deploy/fetch-image ghcr.io/bigphu/sumitex:0.10.1 sumitex/sumitex:0.10.1 OUT.tar
+
+Why not `docker pull` then `docker save`: Docker Desktop's image store can
+drop an image's downloaded files once it has unpacked them, and then
+`docker save` writes an archive with the manifest alone. `docker load`
+takes such a file without complaint, and the image fails only when a
+container is created from it.
+
+Every file is checked against its sha256. Downloads are kept in
+~/.cache/sumitex/blobs (SUMITEX_CACHE to change it) and a download cut off
+part way resumes, so running it again picks up where it stopped. Only
+public images are supported (anonymous pulls).
+"""
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import tarfile
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ACCEPT = ", ".join(
+    [
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    ]
+)
+INDEX_TYPES = {
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+}
+CHUNK = 1 << 20
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Blobs redirect to storage that must not get the registry's token"""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirect)
+
+
+def parse_ref(ref):
+    """ghcr.io/owner/name:tag -> (registry, repository, tag)"""
+    registry, _, rest = ref.partition("/")
+    if not rest or "." not in registry:
+        sys.exit(f"fetch-image: give the registry too, e.g. ghcr.io/owner/name:tag (got {ref})")
+    repository, _, tag = rest.rpartition(":")
+    if not repository or "/" in tag:
+        sys.exit(f"fetch-image: no tag in {ref}")
+    return registry, repository, tag
+
+
+class Registry:
+    def __init__(self, registry, repository):
+        self.base = f"https://{registry}/v2/{repository}"
+        self.repository = repository
+        self.token = None
+
+    def _login(self, challenge):
+        # Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="..."
+        fields = dict(re.findall(r'(\w+)="([^"]*)"', challenge))
+        if not challenge.lower().startswith("bearer") or "realm" not in fields:
+            sys.exit(f"fetch-image: can't log in to the registry ({challenge})")
+        query = {"scope": f"repository:{self.repository}:pull"}
+        if "service" in fields:
+            query["service"] = fields["service"]
+        url = fields["realm"] + "?" + urllib.parse.urlencode(query)
+        with urllib.request.urlopen(url, timeout=60) as response:
+            body = json.load(response)
+        self.token = body.get("token") or body.get("access_token")
+
+    def open(self, path, accept=None, start=0):
+        """GET base/path; follows redirects without the token"""
+        url = f"{self.base}/{path}"
+        for attempt in range(2):
+            request = urllib.request.Request(url)
+            if accept:
+                request.add_header("Accept", accept)
+            if self.token:
+                request.add_header("Authorization", f"Bearer {self.token}")
+            if start:
+                request.add_header("Range", f"bytes={start}-")
+            try:
+                return opener.open(request, timeout=60)
+            except urllib.error.HTTPError as err:
+                if err.code == 401 and attempt == 0:
+                    self._login(err.headers.get("WWW-Authenticate", ""))
+                    continue
+                if err.code in (301, 302, 303, 307, 308):
+                    request = urllib.request.Request(err.headers["Location"])
+                    if start:
+                        request.add_header("Range", f"bytes={start}-")
+                    return urllib.request.urlopen(request, timeout=60)
+                if err.code in (401, 403, 404):
+                    sys.exit(
+                        f"fetch-image: {url} answered {err.code}. The image may not be "
+                        "published yet, or it is private (not supported here)."
+                    )
+                raise
+        raise AssertionError("unreachable")
+
+    def manifest(self, reference):
+        with self.open(f"manifests/{reference}", accept=ACCEPT) as response:
+            return response.read()
+
+
+def full_name(name):
+    """sumitex/sumitex:1 -> docker.io/sumitex/sumitex:1, as Docker stores it"""
+    first, _, rest = name.partition("/")
+    if not rest:
+        return f"docker.io/library/{name}"
+    if "." in first or ":" in first or first == "localhost":
+        return name
+    return f"docker.io/{name}"
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(CHUNK), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def fetch_blob(registry, digest, size, cache):
+    """The blob's path in the cache, downloaded (or resumed) and checked"""
+    algo, _, hexdigest = digest.partition(":")
+    if algo != "sha256":
+        sys.exit(f"fetch-image: unsupported digest {digest}")
+    path = os.path.join(cache, hexdigest)
+    if os.path.exists(path):
+        return path
+    part = path + ".part"
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    if have > size:
+        os.remove(part)
+        have = 0
+    if have < size:
+        print(f"    {hexdigest[:12]}  {size / 1e6:8.1f} MB" + (" (resuming)" if have else ""), flush=True)
+        with registry.open(f"blobs/{digest}", start=have) as response:
+            if have and response.status != 206:
+                have = 0  # the server sent the whole blob
+            with open(part, "ab" if have else "wb") as f:
+                for block in iter(lambda: response.read(CHUNK), b""):
+                    f.write(block)
+    if os.path.getsize(part) != size or sha256_of(part) != hexdigest:
+        os.remove(part)
+        sys.exit(f"fetch-image: {digest} came down damaged; run it again")
+    os.replace(part, path)
+    return path
+
+
+def main():
+    if len(sys.argv) != 4:
+        sys.exit("Usage: deploy/fetch-image REGISTRY/REPO:TAG LOCAL/NAME:TAG OUT.tar")
+    ref, name, out = sys.argv[1:]
+    registry_host, repository, tag = parse_ref(ref)
+    local_repo, _, local_tag = name.rpartition(":")
+    if not local_repo:
+        sys.exit(f"fetch-image: give the local name with a tag, e.g. sumitex/sumitex:{tag}")
+    cache = os.environ.get("SUMITEX_CACHE") or os.path.expanduser("~/.cache/sumitex")
+    cache = os.path.join(cache, "blobs")
+    os.makedirs(cache, exist_ok=True)
+
+    registry = Registry(registry_host, repository)
+    raw = registry.manifest(tag)
+    manifest = json.loads(raw)
+    if manifest.get("mediaType") in INDEX_TYPES or "manifests" in manifest:
+        # Several platforms: take linux/amd64, as the servers are x86-64
+        chosen = [
+            m for m in manifest["manifests"]
+            if m.get("platform", {}).get("os") == "linux"
+            and m.get("platform", {}).get("architecture") == "amd64"
+        ]
+        if not chosen:
+            sys.exit("fetch-image: no linux/amd64 image in the index")
+        raw = registry.manifest(chosen[0]["digest"])
+        manifest = json.loads(raw)
+    manifest_type = manifest.get("mediaType", "application/vnd.oci.image.manifest.v1+json")
+    manifest_digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+
+    blobs = [manifest["config"]] + manifest["layers"]
+    total = sum(b["size"] for b in blobs)
+    print(f"    {len(manifest['layers'])} layers, {total / 1e9:.2f} GB", flush=True)
+    paths = {b["digest"]: fetch_blob(registry, b["digest"], b["size"], cache) for b in blobs}
+
+    # The layout `docker save` writes: OCI (index.json, for containerd's
+    # store) plus manifest.json (for Docker's classic store)
+    def blob_name(digest):
+        return "blobs/sha256/" + digest.split(":", 1)[1]
+
+    index = {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "manifests": [
+            {
+                "mediaType": manifest_type,
+                "digest": manifest_digest,
+                "size": len(raw),
+                "annotations": {
+                    "io.containerd.image.name": full_name(name),
+                    "org.opencontainers.image.ref.name": local_tag,
+                },
+            }
+        ],
+    }
+    docker_manifest = [
+        {
+            "Config": blob_name(manifest["config"]["digest"]),
+            "RepoTags": [name],
+            "Layers": [blob_name(layer["digest"]) for layer in manifest["layers"]],
+        }
+    ]
+
+    def add_bytes(tar, arcname, data):
+        info = tarfile.TarInfo(arcname)
+        info.size = len(data)
+        info.mode = 0o644
+        info.mtime = 0
+        tar.addfile(info, fileobj=io.BytesIO(data))
+
+    tmp = out + ".writing"
+    with tarfile.open(tmp, "w", format=tarfile.PAX_FORMAT) as tar:
+        add_bytes(tar, "oci-layout", b'{"imageLayoutVersion": "1.0.0"}')
+        add_bytes(tar, "index.json", json.dumps(index).encode())
+        add_bytes(tar, "manifest.json", json.dumps(docker_manifest).encode())
+        add_bytes(tar, blob_name(manifest_digest), raw)
+        for digest, path in paths.items():
+            info = tar.gettarinfo(path, arcname=blob_name(digest))
+            info.uid = info.gid = 0
+            info.uname = info.gname = ""
+            info.mode = 0o644
+            info.mtime = 0  # the same file every run, so uploads can resume
+            with open(path, "rb") as f:
+                tar.addfile(info, fileobj=f)
+    os.replace(tmp, out)
+
+
+if __name__ == "__main__":
+    main()
