@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Send a published SumiTeX image to a server that can't reach GitHub,
+# through this machine (a laptop that can).
+#
+#   deploy/relay-image 0.10.0 deploy@your-server
+#
+# Pulls ghcr.io/<owner>/sumitex:<version> (built by the "SumiTeX image"
+# workflow), names it as the server's .env expects (SUMITEX_IMAGE, by
+# default sumitex/sumitex), uploads it compressed and resumably, and loads
+# it into Docker on the server. Nothing is started or switched: set
+# SUMITEX_VERSION in the server's .env and run docker compose up -d after
+# a backup, as in deploy/README.md ("Upgrading").
+#
+# Environment:
+#   SUMITEX_REGISTRY_IMAGE  where to pull from (default: ghcr.io/bigphu/sumitex)
+#   SUMITEX_IMAGE           the name on the server (default: sumitex/sumitex)
+#   SUMITEX_INCOMING        upload folder on the server, which must exist
+#                           (default: /srv/sumitex/incoming)
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: deploy/relay-image VERSION USER@SERVER   (e.g. 0.10.0 deploy@203.0.113.5)" >&2
+  exit 1
+fi
+VERSION=${1#v}
+SERVER=$2
+FROM=${SUMITEX_REGISTRY_IMAGE:-ghcr.io/bigphu/sumitex}
+NAME=${SUMITEX_IMAGE:-sumitex/sumitex}
+INCOMING=${SUMITEX_INCOMING:-/srv/sumitex/incoming}
+FILE="sumitex-$VERSION.tar.gz"
+
+# One SSH connection for every step, so the key's passphrase is asked once
+SOCKET_DIR=$(mktemp -d)
+SSH=(ssh -o ControlMaster=auto -o "ControlPath=$SOCKET_DIR/%C" -o ControlPersist=10m)
+cleanup() {
+  "${SSH[@]}" -O exit "$SERVER" >/dev/null 2>&1 || true
+  rm -rf "$SOCKET_DIR" "${PACK_DIR:-}"
+}
+trap cleanup EXIT
+
+echo "==> Pulling $FROM:$VERSION"
+if ! docker pull "$FROM:$VERSION"; then
+  cat >&2 <<EOF
+
+Could not pull $FROM:$VERSION. Either the workflow hasn't published it yet
+(see the repository's Actions tab), or the image is private: then log in
+once with a token that can read packages, for example
+  gh auth refresh -s read:packages && gh auth token | docker login ghcr.io -u YOUR_GITHUB_NAME --password-stdin
+EOF
+  exit 1
+fi
+docker tag "$FROM:$VERSION" "$NAME:$VERSION"
+
+PACK_DIR=$(mktemp -d)
+LOCAL=$PACK_DIR/$FILE
+echo "==> Packing $NAME:$VERSION (a few minutes)"
+docker save "$NAME:$VERSION" | gzip > "$LOCAL"
+du -h "$LOCAL" | cut -f1 | sed 's/^/    size: /'
+
+echo "==> Uploading to $SERVER:$INCOMING (resumes if cut off: run this again)"
+"${SSH[@]}" "$SERVER" "test -d '$INCOMING'" || {
+  echo "No folder $INCOMING on the server. Make it first: sudo mkdir -p $INCOMING && sudo chown \$USER $INCOMING" >&2
+  exit 1
+}
+rsync -P --partial -e "${SSH[*]}" "$LOCAL" "$SERVER:$INCOMING/$FILE"
+
+echo "==> Loading it into Docker on the server"
+"${SSH[@]}" "$SERVER" "gunzip -c '$INCOMING/$FILE' | docker load && rm '$INCOMING/$FILE'"
+
+echo
+echo "Done: $NAME:$VERSION is on the server. Next, on the server:"
+echo "  sudo ~/sumitex-deploy/backup"
+echo "  cd ~/sumitex-deploy && sed -i 's|^SUMITEX_VERSION=.*|SUMITEX_VERSION=$VERSION|' .env && docker compose up -d"

@@ -6,7 +6,7 @@ SumiTeX runs as three containers: SumiTeX itself, MongoDB and Redis. With sandbo
 
 ## What you need
 
-- **A Linux server**, x86-64. Building wants about 8 GB of memory and 4 CPUs. Running it for a small group needs about 4 GB.
+- **A Linux server**, x86-64. Running it for a small group needs about 4 GB of memory. Building the image yourself wants about 8 GB and 4 CPUs; the published image (step 2) needs no build.
 - **About 60 GB of free disk**: around 10 GB for the SumiTeX images and 30 GB for a full TeX Live image, plus your projects and room for upgrades. Without sandboxed compiles (step 4), about 20 GB.
 - **Docker Engine 24 or later with the Compose plugin** (`docker compose version` should work). [Install Docker](https://docs.docker.com/engine/install/).
 - **Git**.
@@ -24,7 +24,18 @@ git checkout v0.5.1
 
 Pick the [latest release](https://github.com/bigphu/sumitex/releases) in place of `v0.5.1`.
 
-## 2. Build the image
+## 2. Get the image
+
+From v0.10.0 on, each release's image is built on GitHub and published as `ghcr.io/bigphu/sumitex`, so you can skip the build. If the server can reach GitHub:
+
+```bash
+docker pull ghcr.io/bigphu/sumitex:0.10.0
+docker tag ghcr.io/bigphu/sumitex:0.10.0 sumitex/sumitex:0.10.0
+```
+
+If it can't (some networks block GitHub), send the image through a machine that can, with `deploy/relay-image` (see [Upgrading](#upgrading)).
+
+Or build it yourself:
 
 ```bash
 deploy/build-image
@@ -236,23 +247,41 @@ Copy the archives somewhere other than the server (another machine, or object st
 
 ## Upgrading
 
-Back up first, then build the new release and switch to it:
+Read the release notes first, for anything to do by hand. Then back up (`sudo deploy/backup`) and get the new release's image in one of three ways.
+
+**The server can reach GitHub:** pull the published image and give it the local name.
 
 ```bash
-cd sumitex
+docker pull ghcr.io/bigphu/sumitex:0.10.0
+docker tag ghcr.io/bigphu/sumitex:0.10.0 sumitex/sumitex:0.10.0
+```
+
+**The server can't reach GitHub:** relay it through a laptop that can. From a checkout of this repository on the laptop:
+
+```bash
+deploy/relay-image 0.10.0 you@your-server
+```
+
+It pulls the image, uploads it compressed (run it again to resume if the upload is cut off) and loads it on the server. It needs `/srv/sumitex/incoming` on the server, writable by you (`SUMITEX_INCOMING` to use another folder), and asks for your SSH key's passphrase once.
+
+**Build it yourself:** on any machine with about 8 GB of memory.
+
+```bash
 git fetch --tags
-git checkout v0.6.0          # the new release
+git checkout v0.10.0          # the new release
 deploy/build-image
 ```
 
-Set `SUMITEX_VERSION` in `deploy/.env` to the new version, then:
+Then, on the server, set `SUMITEX_VERSION` in `deploy/.env` to the new version and start it:
 
 ```bash
 cd deploy
 docker compose up -d
 ```
 
-Database changes run on their own at start. Read the release notes before upgrading, for anything to do by hand. To go back, set the old `SUMITEX_VERSION` and restore the backup you made.
+Database changes run on their own at start. To go back, set the old `SUMITEX_VERSION` and restore the backup you made.
+
+**Publishing images (maintainers):** the `SumiTeX image` workflow (`.github/workflows/sumitex-image.yml`) builds and publishes the image when a `v*` tag is pushed, or by hand from the Actions tab for an existing tag. A first-time image is private on GitHub: make the `sumitex` package public in its settings, or log in to `ghcr.io` before pulling.
 
 ## When something goes wrong
 
