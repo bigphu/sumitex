@@ -492,6 +492,20 @@ switch (process.env.OVERLEAF_FILESTORE_BACKEND) {
 
 settings.converter = process.env.CONVERTER || 'pdftocairo'
 
+// SumiTeX: services a small server doesn't start (SUMITEX_SKIP_SERVICES,
+// init_scripts/210_sumitex_trim_services.sh). With no address, web leaves
+// them out: no URL files or web reading, no notifications on the dashboard.
+const sumitexSkipped = (process.env.SUMITEX_SKIP_SERVICES || '').split(/[\s,]+/)
+if (sumitexSkipped.includes('linked-url-proxy')) {
+  settings.apis.linkedUrlProxy = { url: undefined }
+  settings.enabledLinkedFileTypes = (process.env.ENABLED_LINKED_FILE_TYPES || '')
+    .split(',')
+    .filter(type => type && type !== 'url')
+}
+if (sumitexSkipped.includes('notifications')) {
+  settings.apis.notifications = { url: undefined }
+}
+
 if (
   !settings.trustedProxyIps.includes('loopback') &&
   !settings.trustedProxyIps.includes('localhost') &&

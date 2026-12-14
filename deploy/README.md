@@ -75,6 +75,15 @@ Edit `.env`. At the least:
 
 On a server with 4 GB of memory, also add `docker-compose.small.yml` to `COMPOSE_FILE` (the line is in `.env.example`): it caps the memory MongoDB keeps, from up to half the RAM to 0.5 GB.
 
+On a small server you can also run fewer processes. Both settings are in `.env.example`, off by default. With both on, the app container used about 785 MB in testing, against about 1.1 GB with both off. They need an image newer than 0.10.0. To turn them off, remove them and run `docker compose up -d`.
+
+- **`SUMITEX_ONE_WEB_PROCESS=true`** runs one web process for both the site and its internal API, instead of two copies of the web app. Nothing changes for users.
+- **`SUMITEX_SKIP_SERVICES=linked-url-proxy,notifications`** doesn't start these optional services, and turns off what they do:
+  - `linked-url-proxy`: adding a file from a URL, Open in Overleaf from a URL, and the AI assistant reading web pages. Projects that already have URL files keep them, but can't refresh them.
+  - `notifications`: the notices at the top of the dashboard, such as "you've been invited to a project". Invitation emails and links still work.
+
+  Chat can't be skipped: it also stores review comments.
+
 The rest can stay as it is: the app name, the TeX Live images and email are explained in the file.
 
 ## 4. Get TeX Live
