@@ -155,9 +155,11 @@ export function useDriveMoves() {
  */
 export function useDropTarget(
   target: string | null,
-  moveTo: (target: string | null, items: DraggedItems) => void
+  moveTo: (target: string | null, items: DraggedItems) => void,
+  enabled = true // a folder shared with you takes no drops
 ) {
   const [over, setOver] = useState(false)
+  if (!enabled) return { over: false, props: {} }
   const props = {
     onDragOver: (event: React.DragEvent) => {
       if (!carriesItems(event)) return

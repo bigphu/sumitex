@@ -34,14 +34,26 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base'
 
 /** The open folder, if one is open */
 export function useOpenFolder(): Tag | undefined {
-  const { tags, selectedTagId } = useProjectListContext()
+  const { tags, sharedFolders, selectedTagId } = useProjectListContext()
   if (!selectedTagId || selectedTagId === UNCATEGORIZED_KEY) return undefined
-  return tags.find(tag => tag._id === selectedTagId)
+  return (
+    tags.find(tag => tag._id === selectedTagId) ??
+    sharedFolders.find(tag => tag._id === selectedTagId)
+  )
+}
+
+/** Is it a folder someone shared with you (not one of your own)? */
+export const isSharedFolder = (tag: Tag | undefined) => Boolean(tag?.shared)
+
+/** The folder list a folder belongs to: yours, or those shared with you */
+export function useFolderListOf() {
+  const { tags, sharedFolders } = useProjectListContext()
+  return (tag: Tag | undefined) => (isSharedFolder(tag) ? sharedFolders : tags)
 }
 
 /** The folders shown above the projects in the current view */
 export function useDriveFolders(): Tag[] {
-  const { tags, filter, selectedTagId, searchText, sort } =
+  const { tags: own, sharedFolders, filter, selectedTagId, searchText, sort } =
     useProjectListContext()
   const driveVersion = useDriveVersion()
 
@@ -49,6 +61,10 @@ export function useDriveFolders(): Tag[] {
     const query = searchText.trim().toLowerCase()
     let list: Tag[]
     if (selectedTagId && selectedTagId !== UNCATEGORIZED_KEY) {
+      // the open folder's own list: yours, or the shared ones
+      const tags = own.some(tag => tag._id === selectedTagId)
+        ? own
+        : sharedFolders
       if (!tags.some(tag => tag._id === selectedTagId)) return []
       list = query
         ? folderAndDescendants(tags, selectedTagId)
@@ -59,9 +75,16 @@ export function useDriveFolders(): Tag[] {
     } else if (selectedTagId === UNCATEGORIZED_KEY) {
       return []
     } else if (filter === 'owned') {
-      list = query ? tags : tags.filter(tag => parentOf(tags, tag) === null)
+      list = query ? own : own.filter(tag => parentOf(own, tag) === null)
+    } else if (filter === 'shared') {
+      // as Drive's "Shared with me": the folders shared with you
+      list = query
+        ? sharedFolders
+        : sharedFolders.filter(tag => parentOf(sharedFolders, tag) === null)
     } else if (filter === 'starred') {
-      list = tags.filter(tag => isStarred('folder', tag._id))
+      list = [...own, ...sharedFolders].filter(tag =>
+        isStarred('folder', tag._id)
+      )
     } else {
       return []
     }
@@ -78,7 +101,7 @@ export function useDriveFolders(): Tag[] {
     }
     return sorted
     // driveVersion: stars changed
-  }, [tags, filter, selectedTagId, searchText, sort, driveVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [own, sharedFolders, filter, selectedTagId, searchText, sort, driveVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Folders, then projects, as shown */

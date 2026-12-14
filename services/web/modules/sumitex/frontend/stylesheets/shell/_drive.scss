@@ -155,6 +155,103 @@ $drive-row: 48px;
   font-size: var(--font-size-02);
 }
 
+// The sort button: text and a caret, round like the buttons beside it,
+// no fill until hovered
+.sx-drive-sort-toggle.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--sx-fg);
+  font-size: 13px;
+  font-weight: 500;
+
+  &::after {
+    display: none; // the stock caret; ours is an icon
+  }
+
+  svg {
+    color: var(--sx-muted);
+    font-size: 12px;
+  }
+
+  &:hover,
+  &.show {
+    background: var(--sx-island-raised);
+    color: var(--sx-fg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 1px;
+    box-shadow: none;
+  }
+}
+
+// Its menu, as the right-click menu: raised, rounded, a tick on the
+// chosen ones and the hover on the selection colours
+.sx-drive-sort-menu.dropdown-menu {
+  min-width: 200px;
+  padding: var(--spacing-02) 0;
+  border: 1px solid var(--sx-border);
+  border-radius: 10px;
+  background: var(--sx-island-raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
+  color: var(--sx-fg);
+
+  .sx-drive-sort-label {
+    padding: 6px var(--spacing-05) 2px;
+    color: var(--sx-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .sx-drive-sort-divider {
+    height: 1px;
+    margin: var(--spacing-02) 0;
+    background: var(--sx-border);
+  }
+
+  .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-03);
+    margin: 0;
+    padding: var(--spacing-02) var(--spacing-05) var(--spacing-02)
+      var(--spacing-04);
+    border-radius: 0;
+    background: none;
+    color: var(--sx-fg);
+    font-size: 14px;
+
+    &:hover,
+    &:focus-visible {
+      outline: none;
+      background: var(--sx-selected-bg);
+      color: var(--sx-selected-fg);
+    }
+  }
+
+  .sx-drive-sort-tick {
+    display: inline-flex;
+    flex: none;
+    width: 18px;
+    font-size: 15px;
+    color: var(--sx-accent);
+
+    .dropdown-item:hover &,
+    .dropdown-item:focus-visible & {
+      color: inherit;
+    }
+  }
+}
+
 // ---------- the content: list or grid ----------
 
 .sx-drive-content {
@@ -781,4 +878,277 @@ $drive-row: 48px;
   outline: 2px solid var(--sx-accent);
   outline-offset: -2px;
   background: color-mix(in srgb, var(--sx-accent) 14%, transparent);
+}
+
+// ---------- "Share…" on a folder (drive/share-dialog.tsx) ----------
+// The other dialogs' look (Settings, Move to…): a 15px title,
+// small-capital section headings, 13px rows on hairlines in a bordered
+// list, compact fields and buttons. Colours only from the --sx- tokens.
+#sx-share-dialog {
+  .modal-header {
+    padding: 16px 20px 14px 24px;
+  }
+
+  .modal-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+
+  .modal-body {
+    padding: 18px 24px 8px;
+    font-size: 13px;
+  }
+
+  .modal-footer {
+    padding: 12px 20px;
+  }
+
+  .btn {
+    border-radius: var(--border-radius-base);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .btn-secondary {
+    --bs-btn-bg: transparent;
+    --bs-btn-color: var(--sx-fg);
+    --bs-btn-border-color: var(--sx-border);
+    --bs-btn-hover-bg: var(--sx-island-raised);
+    --bs-btn-hover-color: var(--sx-fg);
+    --bs-btn-hover-border-color: var(--sx-border);
+    --bs-btn-active-bg: var(--sx-row-active);
+    --bs-btn-active-color: var(--sx-fg);
+  }
+
+  .form-control {
+    height: 32px;
+    padding: 4px 10px;
+    border-color: var(--sx-border);
+    border-radius: 6px;
+    background: var(--sx-island);
+    color: var(--sx-fg);
+    font-size: 13px;
+    box-shadow: none;
+
+    &:focus {
+      border-color: var(--sx-accent);
+      box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--sx-accent) 22%, transparent);
+    }
+
+    &::placeholder {
+      color: var(--sx-muted);
+    }
+  }
+
+  .form-select {
+    height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 10px;
+    font-size: 13px;
+  }
+
+  // In a row: just the value and its chevron until hovered
+  .form-select.sx-share-quiet {
+    @include sx-select($quiet: true);
+
+    height: 28px;
+    padding-left: 8px;
+    color: var(--sx-fg);
+  }
+
+  .sx-share-add,
+  .sx-share-link {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+
+    .form-control {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .btn {
+      flex: none;
+      height: 32px;
+    }
+  }
+
+  .sx-share-role,
+  .sx-share-access {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  .sx-share-heading {
+    margin: 20px 0 6px;
+    color: var(--sx-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 16px;
+    text-transform: uppercase;
+  }
+
+  // The lists: rows on hairlines in a box, as Move to…'s folder list
+  .sx-share-people,
+  .sx-share-box,
+  .sx-share-unshared {
+    margin: 0;
+    border: 1px solid var(--sx-border);
+    border-radius: 8px;
+  }
+
+  .sx-share-person,
+  .sx-share-general,
+  .sx-share-unshared li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 6px 8px 6px 12px;
+  }
+
+  .sx-share-people > li + li,
+  .sx-share-unshared > li + li {
+    border-top: 1px solid var(--sx-border);
+  }
+
+  .sx-share-avatar,
+  .sx-share-general-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .sx-share-avatar {
+    background: color-mix(in srgb, var(--sx-accent) 22%, transparent);
+    color: var(--sx-fg);
+  }
+
+  .sx-share-general-icon {
+    background: var(--sx-sunken);
+    color: var(--sx-muted);
+    font-size: 15px;
+  }
+
+  .sx-share-general-on {
+    background: color-mix(in srgb, var(--sx-accent) 22%, transparent);
+    color: var(--sx-fg);
+  }
+
+  .sx-share-who,
+  .sx-share-general-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 17px;
+  }
+
+  .sx-share-general-text {
+    align-items: flex-start;
+
+    .sx-share-access {
+      height: 22px;
+      margin-left: -8px;
+      font-weight: 500;
+    }
+  }
+
+  .sx-share-name {
+    color: var(--sx-fg);
+    font-weight: 500;
+  }
+
+  .sx-share-name,
+  .sx-share-email {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sx-share-email,
+  .sx-share-owner,
+  .sx-share-muted {
+    color: var(--sx-muted);
+    font-size: 12.5px;
+  }
+
+  .sx-share-owner {
+    padding-right: 8px;
+  }
+
+  // The link, in the same box under its setting
+  .sx-share-link {
+    padding: 2px 8px 10px 50px;
+
+    .form-control {
+      background: var(--sx-sunken);
+      color: var(--sx-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+  }
+
+  .sx-share-note,
+  .sx-share-error {
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    line-height: 17px;
+  }
+
+  .sx-share-note {
+    color: var(--sx-muted);
+  }
+
+  .sx-share-error {
+    color: var(--sx-danger);
+  }
+
+  .sx-share-unshared {
+    margin-top: 8px;
+
+    li {
+      min-height: 36px;
+    }
+  }
+}
+
+// ---------- a shared folder's page, without an account (views/shared-folder.pug) ----------
+.sx-shared-root {
+  margin-top: var(--spacing-06);
+}
+
+.sx-shared-list {
+  margin: 0;
+
+  .sx-shared-list {
+    margin-left: var(--spacing-07);
+  }
+}
+
+.sx-shared-project a,
+.sx-shared-folder-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-03);
+  padding: var(--spacing-02) 0;
+}
+
+.sx-shared-folder-name {
+  font-weight: 600;
+}
+
+.sx-shared-project .material-symbols,
+.sx-shared-folder-name .material-symbols {
+  font-size: 20px;
 }

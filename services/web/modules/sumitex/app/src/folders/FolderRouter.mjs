@@ -2,7 +2,8 @@
  * The dashboard's folder routes (the model: folder-rules.mjs). They answer
  * like Overleaf's tag routes did, so the project list reads them the same.
  *
- * - GET    /sumitex/folders                      → [folder]
+ * - GET    /sumitex/folders                      → [folder]: the user's,
+ *          then those shared with them (with `shared: { role }`)
  * - POST   /sumitex/folders                      { name, color?, parentId? } → folder
  * - POST   /sumitex/folders/:id/edit             { name, color? } → 204
  * - POST   /sumitex/folders/:id/move             { parentId | null } → 204
@@ -19,6 +20,7 @@ import { expressify } from '@overleaf/promise-utils'
 import AuthenticationController from '../../../../../app/src/Features/Authentication/AuthenticationController.mjs'
 import SessionManager from '../../../../../app/src/Features/Authentication/SessionManager.mjs'
 import FolderManager from './FolderManager.mjs'
+import ShareManager from '../sharing/ShareManager.mjs'
 import { FolderRuleError } from './folder-rules.mjs'
 
 const STATUS = { not_found: 404, invalid: 400, forbidden: 403 }
@@ -54,7 +56,14 @@ export default {
       '/sumitex/folders',
       login,
       handle(async (userId, req, res) => {
-        res.json(await FolderManager.listForUser(userId))
+        const [own, shared] = await Promise.all([
+          FolderManager.listForUser(userId),
+          ShareManager.sharedWith(userId),
+        ])
+        res.json([
+          ...(await ShareManager.markSharedOut(own)),
+          ...shared.folders,
+        ])
       })
     )
 

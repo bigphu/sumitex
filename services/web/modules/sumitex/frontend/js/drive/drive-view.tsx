@@ -26,6 +26,8 @@ import {
   ArrowBendUpRight,
   ArrowCounterClockwise,
   ArrowSquareOut,
+  CaretDown,
+  Check,
   CheckSquare,
   Copy,
   DownloadSimple,
@@ -42,6 +44,7 @@ import {
   Star,
   Trash,
   X,
+  UserPlus,
 } from '@phosphor-icons/react'
 import {
   useProjectListContext,
@@ -86,10 +89,14 @@ import {
   plural,
   useDriveFolders,
   useOpenFolder,
+  isSharedFolder,
   type DriveItem,
 } from './drive-model'
 import { isStarred, setStarred, useDriveVersion } from './drive-store'
 import { notify, useNotice } from './drive-notice'
+import ShareDialog from './share-dialog'
+import type { Tag } from '../../../../../app/src/Features/Tags/types'
+import { postJSON } from '@/infrastructure/fetch-json'
 import { endItemsDrag, startItemsDrag } from './drag-items'
 import { useDriveMoves } from './use-drive-moves'
 import { useBoxSelect } from './use-box-select'
@@ -168,6 +175,9 @@ function neighbour(
   return best?.key ?? null
 }
 
+// The order of a view, as Drive has it: what to sort by and which way,
+// in one menu (a tick on the chosen ones), and a button to reverse it.
+// In both layouts; the list's column heads sort too.
 function SortMenu() {
   const { t } = useTranslation()
   const { sort, setSort, filter } = useProjectListContext()
@@ -176,23 +186,72 @@ function SortMenu() {
     owner: t('owner'),
     lastUpdated: t('last_modified'),
   }
+  // Which way, in words that fit what it's sorted by
+  const ways: Record<Sort['order'], string> =
+    sort.by === 'lastUpdated'
+      ? { desc: 'Newest first', asc: 'Oldest first' }
+      : { asc: 'A to Z', desc: 'Z to A' }
   if (filter === 'recent') {
     return <span className="sx-drive-sort-note">Most recently opened first</span>
   }
+  const tick = (on: boolean) => (
+    <span className="sx-drive-sort-tick" aria-hidden="true">
+      {on && <Check weight="bold" />}
+    </span>
+  )
   return (
     <div className="sx-drive-sort">
       <OLDropdown align="end">
-        <OLDropdownToggle variant="ghost" size="sm" id="sx-drive-sort-toggle">
-          {names[sort.by]}
+        <OLDropdownToggle
+          variant="ghost"
+          size="sm"
+          id="sx-drive-sort-toggle"
+          className="sx-drive-sort-toggle"
+          aria-label={`Sort by ${names[sort.by]}, ${ways[sort.order]}`}
+        >
+          <span>{names[sort.by]}</span>
+          <CaretDown aria-hidden="true" />
         </OLDropdownToggle>
-        <OLDropdownMenu>
+        <OLDropdownMenu className="sx-drive-sort-menu">
+          <li role="none" className="sx-drive-sort-label">
+            Sort by
+          </li>
           {(Object.keys(names) as Sort['by'][]).map(by => (
             <li role="none" key={by}>
               <OLDropdownItem
-                active={sort.by === by}
-                onClick={() => setSort(prev => ({ by, order: prev.order }))}
+                role="menuitemradio"
+                aria-checked={sort.by === by}
+                onClick={() =>
+                  setSort(prev => ({
+                    by,
+                    // dates newest first, names A to Z, when you switch
+                    order:
+                      prev.by === by
+                        ? prev.order
+                        : by === 'lastUpdated'
+                          ? 'desc'
+                          : 'asc',
+                  }))
+                }
               >
+                {tick(sort.by === by)}
                 {names[by]}
+              </OLDropdownItem>
+            </li>
+          ))}
+          <li role="separator" className="sx-drive-sort-divider" />
+          <li role="none" className="sx-drive-sort-label">
+            Order
+          </li>
+          {(Object.keys(ways) as Sort['order'][]).map(order => (
+            <li role="none" key={order}>
+              <OLDropdownItem
+                role="menuitemradio"
+                aria-checked={sort.order === order}
+                onClick={() => setSort(prev => ({ by: prev.by, order }))}
+              >
+                {tick(sort.order === order)}
+                {ways[order]}
               </OLDropdownItem>
             </li>
           ))}
@@ -201,8 +260,8 @@ function SortMenu() {
       <button
         type="button"
         className="sx-drive-icon-button"
-        aria-label={sort.order === 'asc' ? 'Sorted A to Z, oldest first' : 'Sorted Z to A, newest first'}
-        title="Reverse the order"
+        aria-label={`Reverse the order (now ${ways[sort.order]})`}
+        title={`${ways[sort.order]}: reverse`}
         onClick={() =>
           setSort(prev => ({ by: prev.by, order: prev.order === 'asc' ? 'desc' : 'asc' }))
         }
@@ -254,6 +313,9 @@ export default function DriveView() {
   const location = useLocation()
   const {
     tags,
+    sharedFolders,
+    removeSharedFolder,
+    setFolderSharedOut,
     filter,
     selectedTagId,
     selectTag,
@@ -272,6 +334,12 @@ export default function DriveView() {
   useDriveVersion()
   const folders = useDriveFolders()
   const openFolder = useOpenFolder()
+  // A folder shared with you: open and star it, nothing else
+  const inShared = isSharedFolder(openFolder)
+  const sharedIds = useMemo(
+    () => new Set(sharedFolders.map(tag => tag._id)),
+    [sharedFolders]
+  )
   const { moveTo, addShortcuts, owns } = useDriveMoves()
   const {
     openCreateTagModal,
@@ -282,11 +350,12 @@ export default function DriveView() {
     DeleteTagModal,
   } = useTag()
 
-  const [layout, setLayout] = usePersistedState<DriveLayout>(LAYOUT_KEY, 'list')
+  const [layout, setLayout] = usePersistedState<DriveLayout>(LAYOUT_KEY, 'grid')
   const [selectedFolderIds, setSelectedFolderIds] = useState(() => new Set<string>())
   const [anchor, setAnchor] = useState<string | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const [menu, setMenu] = useState<MenuState>(null)
+  const [shareFolder, setShareFolder] = useState<Tag | null>(null)
   const [moveDialog, setMoveDialog] = useState<{
     mode: MoveMode
     projects: string[]
@@ -338,9 +407,10 @@ export default function DriveView() {
     (parentId?: string | null) => {
       // Upstream's dialog puts the selected projects in the new folder
       setSelectedProjectIds(new Set())
-      openCreateTagModal(parentId === undefined ? (openFolder?._id ?? null) : parentId)
+      const here = openFolder && !inShared ? openFolder._id : null
+      openCreateTagModal(parentId === undefined ? here : parentId)
     },
-    [openCreateTagModal, openFolder, setSelectedProjectIds]
+    [openCreateTagModal, openFolder, inShared, setSelectedProjectIds]
   )
   useEffect(() => {
     const listener = () => newFolder()
@@ -388,7 +458,21 @@ export default function DriveView() {
       if (item?.kind === 'project') projects.push(item.project)
       else if (item?.kind === 'folder') folderIds.push(item.id)
     }
-    return { projects, folderIds }
+    // ownFolderIds: those yours to rename, move and delete
+    const ownFolderIds = folderIds.filter(id => !sharedIds.has(id))
+    return { projects, folderIds, ownFolderIds }
+  }
+
+  // Take a folder shared with you off your dashboard
+  const leaveShared = async (folderId: string) => {
+    try {
+      await postJSON(`/sumitex/folders/${folderId}/sharing/leave`)
+      removeSharedFolder(folderId)
+      setSelection([])
+      notify('Removed from Shared with you')
+    } catch {
+      notify('Could not remove it. Try again.')
+    }
   }
 
   const runProject = (next: ProjectActionInput) =>
@@ -399,7 +483,7 @@ export default function DriveView() {
   // Folders, your own projects and shortcuts in the open folder move;
   // anyone else's project can only get a shortcut
   const canMove = (projects: Project[], folderIds: string[]) =>
-    folderIds.length > 0 ||
+    folderIds.some(id => !sharedIds.has(id)) ||
     projects.some(
       p => owns(p.id) || Boolean(openFolder?.shortcut_ids?.includes(p.id))
     )
@@ -417,8 +501,9 @@ export default function DriveView() {
       setMoveDialog({ mode, projects: others, folders: [] })
       return
     }
-    if (!projects.length && !folderIds.length) return
-    setMoveDialog({ mode, projects: projects.map(p => p.id), folders: folderIds })
+    const folders = folderIds.filter(id => !sharedIds.has(id))
+    if (!projects.length && !folders.length) return
+    setMoveDialog({ mode, projects: projects.map(p => p.id), folders })
   }
 
   const doStar = (keys: string[]) => {
@@ -439,17 +524,19 @@ export default function DriveView() {
   const doRename = (keys: string[]) => {
     if (keys.length !== 1) return
     const item = byKey.get(keys[0])
-    if (item?.kind === 'folder') handleEditTag(fakeEvent, item.id)
+    if (item?.kind === 'folder' && !sharedIds.has(item.id)) handleEditTag(fakeEvent, item.id)
     else if (item?.kind === 'project' && item.project.accessLevel === 'owner' && !item.project.trashed) {
       runProject({ type: 'rename', project: item.project })
     }
   }
 
   const doTrash = (keys: string[]) => {
-    const { projects, folderIds } = selectionOf(keys)
+    const { projects, folderIds, ownFolderIds } = selectionOf(keys)
     const live = projects.filter(p => !p.trashed)
     if (live.length) runProject({ type: 'trash', projects: live })
-    else if (folderIds.length === 1 && !projects.length) handleDeleteTag(fakeEvent, folderIds[0])
+    else if (ownFolderIds.length === 1 && folderIds.length === 1 && !projects.length) {
+      handleDeleteTag(fakeEvent, ownFolderIds[0])
+    }
   }
 
   const download = (projects: Project[]) => {
@@ -493,7 +580,7 @@ export default function DriveView() {
 
   const menuEntries = (keys: string[]): MenuEntry[] => {
     if (keys.length === 0) {
-      const canMake = filter === 'owned' || Boolean(openFolder)
+      const canMake = filter === 'owned' || Boolean(openFolder && !inShared)
       return [
         ...(canMake
           ? [{ label: 'New folder', icon: <FolderPlus />, onSelect: () => newFolder() }]
@@ -555,7 +642,13 @@ export default function DriveView() {
       })
     }
     entries.push('divider')
-    if (single?.kind === 'folder') {
+    if (single?.kind === 'folder' && sharedIds.has(single.id)) {
+      // Only where it was shared with you (not a folder inside it)
+      if (!single.tag.parent_id) {
+        entries.push({ label: 'Remove from Shared with you', icon: <X />, onSelect: () => leaveShared(single.id) })
+      }
+    } else if (single?.kind === 'folder') {
+      entries.push({ label: 'Share…', icon: <UserPlus />, onSelect: () => setShareFolder(single.tag) })
       entries.push({ label: 'Rename', icon: <PencilSimple />, keys: 'F2', onSelect: () => doRename(keys) })
       if (canAddSubfolder(tags, single.id)) {
         entries.push({ label: 'New folder inside', icon: <FolderPlus />, onSelect: () => newFolder(single.id) })
@@ -597,7 +690,7 @@ export default function DriveView() {
     if (projects.length > trashed.length && !folderIds.length) {
       entries.push({ label: 'Move to trash', icon: <Trash />, keys: 'Delete', danger: true, onSelect: () => doTrash(keys) })
     }
-    if (single?.kind === 'folder') {
+    if (single?.kind === 'folder' && !sharedIds.has(single.id)) {
       entries.push({ label: 'Delete folder', icon: <Trash />, keys: 'Delete', danger: true, onSelect: () => handleDeleteTag(fakeEvent, single.id) })
     }
     // No dividers at the ends or twice in a row
@@ -683,7 +776,7 @@ export default function DriveView() {
   const handlers = useRef({ setSelection, setAnchor, focusItem, open, doMove, doStar, doRename, doTrash, setLayout, layout, rangeTo, byKey, openMenuAt })
   handlers.current = { setSelection, setAnchor, focusItem, open, doMove, doStar, doRename, doTrash, setLayout, layout, rangeTo, byKey, openMenuAt }
 
-  const busy = Boolean(menu || moveDialog)
+  const busy = Boolean(menu || moveDialog || shareFolder)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (busy || event.defaultPrevented || typing(event.target)) return
@@ -803,6 +896,7 @@ export default function DriveView() {
 
   const emptyText = () => {
     if (query) return `Nothing here matches “${query}”`
+    if (openFolder && inShared) return 'This folder is empty.'
     if (openFolder) return 'This folder is empty. Drag projects here, or use New.'
     switch (filter) {
       case 'starred':
@@ -891,7 +985,7 @@ export default function DriveView() {
             </div>
           ) : (
             <div className="sx-drive-controls">
-              {layout === 'grid' && <SortMenu />}
+              <SortMenu />
               <div className="sx-drive-layout" role="group" aria-label="Layout">
                 <button
                   type="button"
@@ -1025,11 +1119,18 @@ export default function DriveView() {
         />
       )}
 
+      {shareFolder && (
+        <ShareDialog
+          folder={shareFolder}
+          onClose={() => setShareFolder(null)}
+          onSharedChange={shared => setFolderSharedOut(shareFolder._id, shared)}
+        />
+      )}
       {moveDialog && (
         <MoveDialog
           mode={moveDialog.mode}
           items={{ projects: moveDialog.projects, folders: moveDialog.folders }}
-          start={openFolder?._id ?? null}
+          start={openFolder && !inShared ? openFolder._id : null}
           onClose={() => setMoveDialog(null)}
           onDone={target => {
             const { mode, projects, folders } = moveDialog

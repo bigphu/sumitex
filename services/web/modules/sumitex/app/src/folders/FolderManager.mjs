@@ -29,6 +29,7 @@ import {
   removal,
 } from './folder-rules.mjs'
 import { forgetFolder } from '../drive/DriveManager.mjs'
+import { forgetFolder as forgetFolderGrants } from '../sharing/ShareManager.mjs'
 import logger from '@overleaf/logger'
 import {
   FOLDERS,
@@ -220,6 +221,7 @@ export async function deleteFolder(userId, folderId) {
     { upsert: true }
   )
   await forgetFolder(folder._id)
+  await forgetFolderGrants(folder._id)
 }
 
 /** project id → { owner, home folder id, can the user open it } */

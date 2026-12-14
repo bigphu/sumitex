@@ -13,6 +13,7 @@ import Errors from '../Errors/Errors.js'
 import AdminAuthorizationHelper from '../Helpers/AdminAuthorizationHelper.mjs'
 import Settings from '@overleaf/settings'
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
+import Modules from '../../infrastructure/Modules.mjs' // SumiTeX
 
 const { hasAdminAccess, getAdminCapabilities } = AdminAuthorizationHelper
 const { ObjectId } = mongodb
@@ -169,7 +170,16 @@ async function getPrivilegeLevelForProjectWithUser(
     projectAccess ||
     (await CollaboratorsGetter.promises.getProjectAccess(projectId))
 
-  const privilegeLevel = projectAccess.privilegeLevelForUser(userId)
+  const directLevel = projectAccess.privilegeLevelForUser(userId)
+  // SumiTeX: or shared with them through a dashboard folder; the better
+  const privilegeLevel =
+    directLevel === PrivilegeLevels.OWNER ||
+    directLevel === PrivilegeLevels.READ_AND_WRITE
+      ? directLevel
+      : _betterLevel(
+          directLevel,
+          await _folderPrivilegeLevel(userId, projectId, null)
+        )
   if (privilegeLevel && privilegeLevel !== PrivilegeLevels.NONE) {
     // The user has direct access
     return privilegeLevel
@@ -208,8 +218,53 @@ async function getPrivilegeLevelForProjectWithoutUser(
   )
 }
 
-// User is Anonymous, Try Token-based access
+// SumiTeX: Overleaf's answer for an anonymous visitor, or, without one,
+// what a shared dashboard folder's link they came with gives them
 async function _getPrivilegeLevelForProjectWithoutUserWithPublicAccessLevel(
+  projectId,
+  token,
+  publicAccessLevel,
+  opts = {}
+) {
+  const level = await _stockAnonymousPrivilegeLevel(
+    projectId,
+    token,
+    publicAccessLevel,
+    opts
+  )
+  if (level !== PrivilegeLevels.NONE || !token) return level
+  if (!Features.hasFeature('link-sharing')) return level
+  return (
+    (await _folderPrivilegeLevel(null, projectId, token)) ||
+    PrivilegeLevels.NONE
+  )
+}
+
+// SumiTeX: the level a shared dashboard folder gives (modules/sumitex,
+// sharing/), or null
+async function _folderPrivilegeLevel(userId, projectId, token) {
+  const results = await Modules.promises.hooks.fire(
+    'folderPrivilegeLevel',
+    userId,
+    projectId,
+    token
+  )
+  return results?.[0] || null
+}
+
+// SumiTeX: the higher of two privilege levels
+const LEVEL_RANK = {
+  [PrivilegeLevels.READ_ONLY]: 1,
+  [PrivilegeLevels.REVIEW]: 2,
+  [PrivilegeLevels.READ_AND_WRITE]: 3,
+  [PrivilegeLevels.OWNER]: 4,
+}
+function _betterLevel(a, b) {
+  return (LEVEL_RANK[b] ?? 0) > (LEVEL_RANK[a] ?? 0) ? b : a
+}
+
+// User is Anonymous, Try Token-based access
+async function _stockAnonymousPrivilegeLevel(
   projectId,
   token,
   publicAccessLevel,

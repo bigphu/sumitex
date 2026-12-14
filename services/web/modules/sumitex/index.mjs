@@ -5,6 +5,8 @@ import FolderRouter from './app/src/folders/FolderRouter.mjs'
 import FolderManager from './app/src/folders/FolderManager.mjs'
 import DriveRouter from './app/src/drive/DriveRouter.mjs'
 import DriveManager from './app/src/drive/DriveManager.mjs'
+import ShareRouter from './app/src/sharing/ShareRouter.mjs'
+import ShareManager from './app/src/sharing/ShareManager.mjs'
 import ThumbnailRouter, { deleteThumbnail } from './app/src/ThumbnailRouter.mjs'
 import { ensureGuideMember } from './app/src/GuideManager.mjs'
 
@@ -21,6 +23,10 @@ import { ensureGuideMember } from './app/src/GuideManager.mjs'
  * - The order of the dashboard's folders (FolderOrderRouter.mjs)
  * - Stars and each user's recent opens for the dashboard (drive/), with
  *   the projectOpened hook from the editor
+ * - Sharing folders, as Google Drive does (sharing/): with people and by
+ *   link, the access passed down to everything inside; the
+ *   folderPrivilegeLevel hook from AuthorizationManager, and the shared
+ *   folders and projects on the dashboard
  * - Project thumbnails for the dashboard (ThumbnailRouter.mjs), removed when
  *   a project is deleted for good (the projectExpired hook)
  *
@@ -36,6 +42,7 @@ const SumitexModule = {
       FolderOrderRouter.apply(webRouter)
       FolderRouter.apply(webRouter)
       DriveRouter.apply(webRouter)
+      ShareRouter.apply(webRouter)
       ThumbnailRouter.apply(webRouter)
     },
   },
@@ -52,7 +59,18 @@ const SumitexModule = {
       // Folders in place of Overleaf's tags (folders/folder-rules.mjs)
       async getDashboardFolders(userId) {
         await FolderManager.convertNewTags(userId)
-        return await FolderManager.listForUser(userId)
+        const [own, shared] = await Promise.all([
+          FolderManager.listForUser(userId),
+          ShareManager.sharedWith(userId),
+        ])
+        return [...(await ShareManager.markSharedOut(own)), ...shared.folders]
+      },
+      // Folder sharing (sharing/share-rules.mjs)
+      async folderPrivilegeLevel(userId, projectId, token) {
+        return await ShareManager.privilegeThroughFolders(userId, projectId, token)
+      },
+      async getFolderSharedProjects(userId, fields) {
+        return await ShareManager.projectsSharedWith(userId, fields)
       },
       async projectOwnershipTransferred(projectId, previousOwnerId, newOwnerId) {
         await FolderManager.ownerChanged(projectId, previousOwnerId, newOwnerId)

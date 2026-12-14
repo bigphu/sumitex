@@ -1,3 +1,4 @@
+import usePersistedState from '@/shared/hooks/use-persisted-state' // SumiTeX
 import {
   cloneDeep,
   concat,
@@ -77,6 +78,8 @@ const filters: FilterMap = {
     archived: false,
     trashed: false,
   },
+  // SumiTeX: those shared through a folder too (counted here; the view
+  // shows them in their folder, as "Your projects" does its own)
   shared: project => {
     return (
       project.accessLevel !== 'owner' && !project.archived && !project.trashed
@@ -108,6 +111,11 @@ export type ProjectListContextValue = {
   sort: Sort
   setSort: React.Dispatch<React.SetStateAction<Sort>>
   tags: Tag[]
+  // SumiTeX: folders others shared with you (never in `tags`, which holds
+  // your own), and taking one off your dashboard
+  sharedFolders: Tag[]
+  removeSharedFolder: (folderId: string) => void
+  setFolderSharedOut: (folderId: string, shared: boolean) => void
   untaggedProjectsCount: number
   projectsPerTag: Record<Tag['_id'], Project[]>
   currentFilterProjectsCount: number
@@ -169,7 +177,9 @@ export function ProjectListProvider({
   const [totalProjectsCount, setTotalProjectsCount] = useState<number>(
     prefetchedProjectsBlob?.totalSize ?? 0
   )
-  const [sort, setSort] = useState<Sort>({
+  // SumiTeX: kept between visits, as the layout is (the server sends the
+  // projects newest first; a kept order sorts them on the first render)
+  const [sort, setSort] = usePersistedState<Sort>('sumitex.dashboard.sort', {
     by: 'lastUpdated',
     order: 'desc',
   })
@@ -184,7 +194,7 @@ export function ProjectListProvider({
       ? initialNavigationState.filter
       : 'all'
   )
-  const prevSortRef = useRef<Sort>(sort)
+  const prevSortRef = useRef<Sort>({ by: 'lastUpdated', order: 'desc' }) // SumiTeX
   const [selectedTagId, setSelectedTagId] = useState<string | undefined>(
     initialNavigationState.type === 'tag'
       ? initialNavigationState.tag
@@ -196,7 +206,56 @@ export function ProjectListProvider({
 
   const [tags, setTags] = useState<Tag[]>(() =>
     // `tag.name` data may be null for some old users
-    olTags.map(tag => ({ ...tag, name: tag.name ?? '' }))
+    olTags
+      .filter(tag => !tag.shared) // SumiTeX: your own folders
+      .map(tag => ({ ...tag, name: tag.name ?? '' }))
+  )
+  // SumiTeX: folders shared with you, kept apart from your own
+  const [sharedFolders, setSharedFolders] = useState<Tag[]>(() =>
+    olTags.filter(tag => tag.shared)
+  )
+  const removeSharedFolder = useCallback(
+    (folderId: string) => {
+      const gone = new Set([folderId])
+      // and what sits below it, unless shared on its own
+      let grew = true
+      while (grew) {
+        grew = false
+        for (const tag of sharedFolders) {
+          if (tag.parent_id && gone.has(tag.parent_id) && !gone.has(tag._id)) {
+            gone.add(tag._id)
+            grew = true
+          }
+        }
+      }
+      const kept = sharedFolders.filter(tag => !gone.has(tag._id))
+      // Its projects go too, unless another shared folder still holds them
+      const stillShared = new Set(kept.flatMap(tag => tag.project_ids ?? []))
+      const lost = new Set(
+        sharedFolders
+          .filter(tag => gone.has(tag._id))
+          .flatMap(tag => tag.project_ids ?? [])
+          .filter(id => !stillShared.has(id))
+      )
+      setSharedFolders(kept)
+      setLoadedProjects(projects =>
+        projects.filter(p => !(p.source === 'folder' && lost.has(p.id)))
+      )
+    },
+    [sharedFolders]
+  )
+  // SumiTeX: one of your folders became shared, or stopped being
+  const setFolderSharedOut = useCallback(
+    (folderId: string, shared: boolean) => {
+      setTags(tags =>
+        tags.some(tag => tag._id === folderId && Boolean(tag.shared_out) !== shared)
+          ? tags.map(tag =>
+              tag._id === folderId ? { ...tag, shared_out: shared } : tag
+            )
+          : tags
+      )
+    },
+    []
   )
 
   const driveVersion = useDriveVersion() // SumiTeX
@@ -247,13 +306,16 @@ export function ProjectListProvider({
             !taggedProjectIds.includes(project.id)
         )
       } else {
-        const tag = tags.find(tag => tag._id === selectedTagId)
+        // SumiTeX: one of your folders, or one shared with you
+        const own = tags.find(tag => tag._id === selectedTagId)
+        const tag =
+          own ?? sharedFolders.find(tag => tag._id === selectedTagId)
         if (tag) {
           // SumiTeX: as in Drive, a folder lists the projects that are in
           // it (its subfolders show as rows above them); a search looks
           // through its subfolders too
           const inFolder = searchText.length
-            ? folderProjectIds(tags, tag._id)
+            ? folderProjectIds(own ? tags : sharedFolders, tag._id)
             : new Set(tag.project_ids ?? [])
           filteredProjects = filteredProjects.filter(
             p => !isArchivedOrTrashed(p) && inFolder.has(p.id)
@@ -270,6 +332,10 @@ export function ProjectListProvider({
       if (filter === 'owned' && !searchText.length) {
         const inFolders = new Set(tags.flatMap(homeProjectIds))
         filteredProjects = filteredProjects.filter(p => !inFolders.has(p.id))
+      }
+      // and "Shared with you" the top of the folders shared with you
+      if (filter === 'shared' && !searchText.length) {
+        filteredProjects = filteredProjects.filter(p => p.source !== 'folder')
       }
     }
 
@@ -312,6 +378,7 @@ export function ProjectListProvider({
     loadedProjects,
     maxVisibleProjects,
     tags,
+    sharedFolders,
     filter,
     setFilter,
     selectedTagId,
@@ -437,17 +504,20 @@ export function ProjectListProvider({
     [loadedProjects, filter]
   )
 
-  // SumiTeX: how many projects each view holds, for the sidebar
-  const filterProjectsCount = useMemo(
-    () =>
-      Object.fromEntries(
-        (Object.keys(filters) as Filter[]).map(name => [
-          name,
-          arrayFilter(loadedProjects, filters[name]).length,
-        ])
-      ) as Record<Filter, number>,
-    [loadedProjects, driveVersion] // eslint-disable-line react-hooks/exhaustive-deps
-  )
+  // SumiTeX: how many projects each view holds, for the sidebar (with the
+  // projects in its folders); Starred counts the folders starred too
+  const filterProjectsCount = useMemo(() => {
+    const counts = Object.fromEntries(
+      (Object.keys(filters) as Filter[]).map(name => [
+        name,
+        arrayFilter(loadedProjects, filters[name]).length,
+      ])
+    ) as Record<Filter, number>
+    counts.starred += [...tags, ...sharedFolders].filter(tag =>
+      isStarred('folder', tag._id)
+    ).length
+    return counts
+  }, [loadedProjects, tags, sharedFolders, driveVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectFilter = useCallback(
     (filter: Filter) => {
@@ -679,6 +749,9 @@ export function ProjectListProvider({
       showCustomPicker,
       sort,
       tags,
+      sharedFolders,
+      removeSharedFolder,
+      setFolderSharedOut,
       toggleSelectedProject,
       totalProjectsCount,
       untaggedProjectsCount,
@@ -721,6 +794,9 @@ export function ProjectListProvider({
       showCustomPicker,
       sort,
       tags,
+      sharedFolders,
+      removeSharedFolder,
+      setFolderSharedOut,
       toggleSelectedProject,
       totalProjectsCount,
       untaggedProjectsCount,

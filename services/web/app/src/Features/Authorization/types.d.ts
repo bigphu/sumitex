@@ -4,6 +4,7 @@ export const SourcesType = {
   INVITE: 'invite',
   TOKEN: 'token',
   OWNER: 'owner',
+  FOLDER: 'folder', // SumiTeX: shared through a dashboard folder
 } as const
 
 export type Source = ValueOf<typeof SourcesType>

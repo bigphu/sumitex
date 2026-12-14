@@ -1,7 +1,8 @@
 /**
  * The Drive-style dashboard's heading: the view's name, or in a folder the
  * path to it from "Your projects", each part a link up and a place to drop
- * items onto.
+ * items onto. A folder shared with you starts from "Shared with you", and
+ * takes no drops (it isn't yours to add to).
  */
 import { Fragment } from 'react'
 import classNames from 'classnames'
@@ -13,10 +14,36 @@ import {
   useProjectListContext,
 } from '@/features/project-list/context/project-list-context'
 import { parentOf } from '../folders/folder-tree'
-import { useOpenFolder } from './drive-model'
+import { isSharedFolder, useFolderListOf, useOpenFolder } from './drive-model'
 import { useDriveMoves, useDropTarget } from './use-drive-moves'
 
 function Crumb({
+  target,
+  label,
+  onOpen,
+  shared,
+}: {
+  target: string | null
+  label: string
+  onOpen: () => void
+  shared?: boolean
+}) {
+  if (shared) {
+    return (
+      <button
+        type="button"
+        className="sx-drive-crumb"
+        translate={target ? 'no' : undefined}
+        onClick={onOpen}
+      >
+        {label}
+      </button>
+    )
+  }
+  return <DropCrumb target={target} label={label} onOpen={onOpen} />
+}
+
+function DropCrumb({
   target,
   label,
   onOpen,
@@ -42,11 +69,14 @@ function Crumb({
 
 export default function DriveHeader() {
   const { t } = useTranslation()
-  const { tags, filter, selectedTagId, selectTag, selectFilter } =
+  const { filter, selectedTagId, selectTag, selectFilter } =
     useProjectListContext()
   const open = useOpenFolder()
+  const listOf = useFolderListOf()
 
   if (open) {
+    const tags = listOf(open)
+    const shared = isSharedFolder(open)
     const ancestors: Tag[] = []
     for (let cur = parentOf(tags, open); cur && ancestors.length < tags.length; ) {
       const parent = tags.find(tag => tag._id === cur)
@@ -59,8 +89,9 @@ export default function DriveHeader() {
         <nav className="sx-drive-crumbs" aria-label="Folder path">
           <Crumb
             target={null}
-            label={t('your_projects')}
-            onOpen={() => selectFilter('owned')}
+            label={shared ? t('shared_with_you') : t('your_projects')}
+            onOpen={() => selectFilter(shared ? 'shared' : 'owned')}
+            shared={shared}
           />
           {ancestors.map(parent => (
             <Fragment key={parent._id}>
@@ -69,6 +100,7 @@ export default function DriveHeader() {
                 target={parent._id}
                 label={parent.name}
                 onOpen={() => selectTag(parent._id)}
+                shared={shared}
               />
             </Fragment>
           ))}
