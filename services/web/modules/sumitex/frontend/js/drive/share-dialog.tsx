@@ -19,6 +19,7 @@ import OLFormControl from '@/shared/components/ol/ol-form-control'
 import OLFormSelect from '@/shared/components/ol/ol-form-select'
 import { deleteJSON, getJSON, postJSON } from '@/infrastructure/fetch-json'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import getMeta from '@/utils/meta'
 import type { Tag } from '../../../../../app/src/Features/Tags/types'
 import { notify } from './drive-notice'
 
@@ -42,20 +43,33 @@ type Sharing = {
 const message = (err: any, fallback: string) =>
   err?.data?.message || err?.message || fallback
 
+// A round mark with someone's first letter, as the account menu has it
+function Avatar({ name }: { name: string }) {
+  const letter = (name.trim()[0] || '?').toUpperCase()
+  return (
+    <span className="sx-share-avatar" aria-hidden="true">
+      {letter}
+    </span>
+  )
+}
+
 function RoleSelect({
   value,
   onChange,
   label,
   withRemove,
+  quiet,
 }: {
   value: Role
   onChange: (role: Role | 'remove') => void
   label: string
   withRemove?: boolean
+  // in a row of the list: no box until hovered
+  quiet?: boolean
 }) {
   return (
     <OLFormSelect
-      className="sx-share-role"
+      className={`sx-share-role${quiet ? ' sx-share-quiet' : ''}`}
       aria-label={label}
       value={value}
       onChange={event => onChange(event.target.value as Role | 'remove')}
@@ -78,6 +92,7 @@ export default function ShareDialog({
   onSharedChange: (shared: boolean) => void
 }) {
   const themed = useFeatureFlag('themed-modals')
+  const myEmail = getMeta('ol-usersEmail') || ''
   const base = `/sumitex/folders/${folder._id}/sharing`
   const [sharing, setSharing] = useState<Sharing | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -186,7 +201,12 @@ export default function ShareDialog({
             disabled={busy || !sharing}
           />
           <RoleSelect value={role} onChange={next => setRole(next as Role)} label="Their role" />
-          <OLButton type="submit" variant="primary" disabled={busy || !sharing || !emails.trim()}>
+          <OLButton
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={busy || !sharing || !emails.trim()}
+          >
             Share
           </OLButton>
         </form>
@@ -200,13 +220,20 @@ export default function ShareDialog({
         <h3 className="sx-share-heading">People with access</h3>
         <ul className="sx-share-people list-unstyled">
           <li className="sx-share-person">
+            <Avatar name={myEmail || 'You'} />
             <span className="sx-share-who">
               <span className="sx-share-name">You</span>
+              {myEmail && (
+                <span className="sx-share-email" translate="no">
+                  {myEmail}
+                </span>
+              )}
             </span>
             <span className="sx-share-owner">Owner</span>
           </li>
           {sharing?.people.map(person => (
             <li key={person.user_id} className="sx-share-person">
+              <Avatar name={person.name || person.email} />
               <span className="sx-share-who" translate="no">
                 <span className="sx-share-name">{person.name}</span>
                 {person.name !== person.email && (
@@ -218,6 +245,7 @@ export default function ShareDialog({
                 onChange={next => changePerson(person.user_id, next)}
                 label={`Role for ${person.name}`}
                 withRemove
+                quiet
               />
             </li>
           ))}
@@ -236,43 +264,47 @@ export default function ShareDialog({
           )}
 
         <h3 className="sx-share-heading">General access</h3>
-        <div className="sx-share-general">
-          <span className="sx-share-general-icon" aria-hidden="true">
-            {link ? <Link /> : <LockSimple />}
-          </span>
-          <div className="sx-share-general-text">
-            <OLFormSelect
-              className="sx-share-access"
-              aria-label="Who can open it"
-              value={link ? 'link' : 'restricted'}
-              disabled={busy || !sharing}
-              onChange={event =>
-                setLink(event.target.value === 'link' ? 'viewer' : null)
-              }
+        <div className="sx-share-box">
+          <div className="sx-share-general">
+            <span
+              className={`sx-share-general-icon${link ? ' sx-share-general-on' : ''}`}
+              aria-hidden="true"
             >
-              <option value="restricted">Restricted</option>
-              <option value="link">Anyone with the link</option>
-            </OLFormSelect>
-            <span className="sx-share-muted">
-              {link
-                ? `Anyone with the link can ${link.role === 'editor' ? 'edit' : 'view'} the projects in it${
-                    link.joined
-                      ? ` (${link.joined} ${link.joined === 1 ? 'person has' : 'people have'} opened it signed in)`
-                      : ''
-                  }`
-                : 'Only people added here can open it'}
+              {link ? <Link /> : <LockSimple />}
             </span>
+            <div className="sx-share-general-text">
+              <OLFormSelect
+                className="sx-share-access sx-share-quiet"
+                aria-label="Who can open it"
+                value={link ? 'link' : 'restricted'}
+                disabled={busy || !sharing}
+                onChange={event =>
+                  setLink(event.target.value === 'link' ? 'viewer' : null)
+                }
+              >
+                <option value="restricted">Restricted</option>
+                <option value="link">Anyone with the link</option>
+              </OLFormSelect>
+              <span className="sx-share-muted">
+                {link
+                  ? `Anyone with the link can ${link.role === 'editor' ? 'edit' : 'view'} the projects in it${
+                      link.joined
+                        ? ` (${link.joined} ${link.joined === 1 ? 'person has' : 'people have'} opened it signed in)`
+                        : ''
+                    }`
+                  : 'Only people added here can open it'}
+              </span>
+            </div>
+            {link && (
+              <RoleSelect
+                value={link.role}
+                onChange={next => setLink(next as Role)}
+                label="Role for anyone with the link"
+                quiet
+              />
+            )}
           </div>
           {link && (
-            <RoleSelect
-              value={link.role}
-              onChange={next => setLink(next as Role)}
-              label="Role for anyone with the link"
-            />
-          )}
-        </div>
-        {link && (
-          <>
             <div className="sx-share-link">
               <OLFormControl
                 type="text"
@@ -281,10 +313,19 @@ export default function ShareDialog({
                 aria-label="The folder's link"
                 onFocus={event => event.currentTarget.select()}
               />
-              <OLButton variant="secondary" onClick={copyLink} leadingIcon={<Copy />}>
+              <OLButton
+                variant="secondary"
+                size="sm"
+                onClick={copyLink}
+                leadingIcon={<Copy />}
+              >
                 Copy link
               </OLButton>
             </div>
+          )}
+        </div>
+        {link && (
+          <>
             {sharing && !sharing.publicAccess && (
               <p className="sx-share-note">
                 This server asks everyone to sign in, so people need an
@@ -328,7 +369,7 @@ export default function ShareDialog({
         )}
       </OLModalBody>
       <OLModalFooter>
-        <OLButton variant="primary" onClick={onClose}>
+        <OLButton variant="primary" size="sm" onClick={onClose}>
           Done
         </OLButton>
       </OLModalFooter>

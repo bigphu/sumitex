@@ -784,16 +784,98 @@ $drive-row: 48px;
 }
 
 // ---------- "Share…" on a folder (drive/share-dialog.tsx) ----------
+// The other dialogs' look (Settings, Move to…): a 15px title,
+// small-capital section headings, 13px rows on hairlines in a bordered
+// list, compact fields and buttons. Colours only from the --sx- tokens.
 #sx-share-dialog {
+  .modal-header {
+    padding: 16px 20px 14px 24px;
+  }
+
+  .modal-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+
+  .modal-body {
+    padding: 18px 24px 8px;
+    font-size: 13px;
+  }
+
+  .modal-footer {
+    padding: 12px 20px;
+  }
+
+  .btn {
+    border-radius: var(--border-radius-base);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .btn-secondary {
+    --bs-btn-bg: transparent;
+    --bs-btn-color: var(--sx-fg);
+    --bs-btn-border-color: var(--sx-border);
+    --bs-btn-hover-bg: var(--sx-island-raised);
+    --bs-btn-hover-color: var(--sx-fg);
+    --bs-btn-hover-border-color: var(--sx-border);
+    --bs-btn-active-bg: var(--sx-row-active);
+    --bs-btn-active-color: var(--sx-fg);
+  }
+
+  .form-control {
+    height: 32px;
+    padding: 4px 10px;
+    border-color: var(--sx-border);
+    border-radius: 6px;
+    background: var(--sx-island);
+    color: var(--sx-fg);
+    font-size: 13px;
+    box-shadow: none;
+
+    &:focus {
+      border-color: var(--sx-accent);
+      box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--sx-accent) 22%, transparent);
+    }
+
+    &::placeholder {
+      color: var(--sx-muted);
+    }
+  }
+
+  .form-select {
+    height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 10px;
+    font-size: 13px;
+  }
+
+  // In a row: just the value and its chevron until hovered
+  .form-select.sx-share-quiet {
+    @include sx-select($quiet: true);
+
+    height: 28px;
+    padding-left: 8px;
+    color: var(--sx-fg);
+  }
+
   .sx-share-add,
   .sx-share-link {
     display: flex;
-    gap: var(--spacing-03);
+    gap: 8px;
     align-items: center;
 
     .form-control {
       flex: 1 1 auto;
       min-width: 0;
+    }
+
+    .btn {
+      flex: none;
+      height: 32px;
     }
   }
 
@@ -804,28 +886,90 @@ $drive-row: 48px;
   }
 
   .sx-share-heading {
-    margin: var(--spacing-07) 0 var(--spacing-03);
-    font-size: var(--font-size-03);
+    margin: 20px 0 6px;
+    color: var(--sx-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 16px;
+    text-transform: uppercase;
+  }
+
+  // The lists: rows on hairlines in a box, as Move to…'s folder list
+  .sx-share-people,
+  .sx-share-box,
+  .sx-share-unshared {
+    margin: 0;
+    border: 1px solid var(--sx-border);
+    border-radius: 8px;
+  }
+
+  .sx-share-person,
+  .sx-share-general,
+  .sx-share-unshared li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 6px 8px 6px 12px;
+  }
+
+  .sx-share-people > li + li,
+  .sx-share-unshared > li + li {
+    border-top: 1px solid var(--sx-border);
+  }
+
+  .sx-share-avatar,
+  .sx-share-general-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    font-size: 12px;
     font-weight: 600;
   }
 
-  .sx-share-people {
-    margin: 0;
+  .sx-share-avatar {
+    background: color-mix(in srgb, var(--sx-accent) 22%, transparent);
+    color: var(--sx-fg);
   }
 
-  .sx-share-person {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-04);
-    min-height: 40px;
-    padding: var(--spacing-02) 0;
+  .sx-share-general-icon {
+    background: var(--sx-sunken);
+    color: var(--sx-muted);
+    font-size: 15px;
   }
 
-  .sx-share-who {
+  .sx-share-general-on {
+    background: color-mix(in srgb, var(--sx-accent) 22%, transparent);
+    color: var(--sx-fg);
+  }
+
+  .sx-share-who,
+  .sx-share-general-text {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     min-width: 0;
+    line-height: 17px;
+  }
+
+  .sx-share-general-text {
+    align-items: flex-start;
+
+    .sx-share-access {
+      height: 22px;
+      margin-left: -8px;
+      font-weight: 500;
+    }
+  }
+
+  .sx-share-name {
+    color: var(--sx-fg);
+    font-weight: 500;
   }
 
   .sx-share-name,
@@ -839,51 +983,30 @@ $drive-row: 48px;
   .sx-share-owner,
   .sx-share-muted {
     color: var(--sx-muted);
-    font-size: var(--font-size-02);
+    font-size: 12.5px;
   }
 
-  .sx-share-general {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-04);
+  .sx-share-owner {
+    padding-right: 8px;
   }
 
-  .sx-share-general-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 36px;
-    height: 36px;
-    border-radius: 999px;
-    background: var(--sx-row-active);
-    font-size: 18px;
-  }
-
-  .sx-share-general-text {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    min-width: 0;
-
-    .sx-share-access {
-      padding-left: 0;
-      border: 0;
-      background-color: transparent;
-      font-weight: 600;
-    }
-  }
-
+  // The link, in the same box under its setting
   .sx-share-link {
-    margin-top: var(--spacing-04);
+    padding: 2px 8px 10px 50px;
+
+    .form-control {
+      background: var(--sx-sunken);
+      color: var(--sx-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
   }
 
   .sx-share-note,
   .sx-share-error {
-    margin: var(--spacing-03) 0 0;
-    font-size: var(--font-size-02);
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    line-height: 17px;
   }
 
   .sx-share-note {
@@ -894,8 +1017,12 @@ $drive-row: 48px;
     color: var(--sx-danger);
   }
 
-  .sx-share-unshared li {
-    padding: 2px 0;
+  .sx-share-unshared {
+    margin-top: 8px;
+
+    li {
+      min-height: 36px;
+    }
   }
 }
 
