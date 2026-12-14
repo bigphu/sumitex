@@ -261,23 +261,23 @@ Read the release notes first, for anything to do by hand. Then back up (`sudo de
 **The server can reach GitHub:** pull the published image and give it the local name.
 
 ```bash
-docker pull ghcr.io/bigphu/sumitex:0.10.0
-docker tag ghcr.io/bigphu/sumitex:0.10.0 sumitex/sumitex:0.10.0
+docker pull ghcr.io/bigphu/sumitex:0.10.1
+docker tag ghcr.io/bigphu/sumitex:0.10.1 sumitex/sumitex:0.10.1
 ```
 
 **The server can't reach GitHub:** relay it through a laptop that can. From a checkout of this repository on the laptop:
 
 ```bash
-deploy/relay-image 0.10.0 you@your-server
+deploy/relay-image 0.10.1 you@your-server
 ```
 
-It pulls the image, uploads it compressed (run it again to resume if the upload is cut off) and loads it on the server. It needs `/srv/sumitex/incoming` on the server, writable by you (`SUMITEX_INCOMING` to use another folder), and asks for your SSH key's passphrase once.
+It downloads the image with `deploy/fetch-image` (Python 3, no Docker needed on the laptop), uploads it, loads it on the server and checks that it starts. If the download or upload is cut off, run it again to resume. It needs `/srv/sumitex/incoming` on the server, writable by you (`SUMITEX_INCOMING` to use another folder), and asks for your SSH key's passphrase once.
 
 **Build it yourself:** on any machine with about 8 GB of memory.
 
 ```bash
 git fetch --tags
-git checkout v0.10.0          # the new release
+git checkout v0.10.1          # the new release
 deploy/build-image
 ```
 

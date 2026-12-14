@@ -4,18 +4,23 @@
 #
 #   deploy/relay-image 0.10.0 deploy@your-server
 #
-# Pulls ghcr.io/<owner>/sumitex:<version> (built by the "SumiTeX image"
-# workflow), names it as the server's .env expects (SUMITEX_IMAGE, by
-# default sumitex/sumitex), uploads it compressed and resumably, and loads
-# it into Docker on the server. Nothing is started or switched: set
+# Downloads ghcr.io/<owner>/sumitex:<version> (built by the "SumiTeX image"
+# workflow) with deploy/fetch-image, named as the server's .env expects
+# (SUMITEX_IMAGE, by default sumitex/sumitex), uploads it resumably, loads
+# it into Docker on the server and checks that it starts. This machine's
+# Docker isn't used: Docker Desktop can drop an image's files after
+# unpacking them, and `docker save` then writes an empty shell. Nothing is started or switched: set
 # SUMITEX_VERSION in the server's .env and run docker compose up -d after
 # a backup, as in deploy/README.md ("Upgrading").
 #
 # Environment:
-#   SUMITEX_REGISTRY_IMAGE  where to pull from (default: ghcr.io/bigphu/sumitex)
+#   SUMITEX_REGISTRY_IMAGE  where to download from; public images only
+#                           (default: ghcr.io/bigphu/sumitex)
 #   SUMITEX_IMAGE           the name on the server (default: sumitex/sumitex)
 #   SUMITEX_INCOMING        upload folder on the server, which must exist
 #                           (default: /srv/sumitex/incoming)
+#   SUMITEX_CACHE           downloads, kept until the image is on the server
+#                           (default: ~/.cache/sumitex)
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -27,34 +32,23 @@ SERVER=$2
 FROM=${SUMITEX_REGISTRY_IMAGE:-ghcr.io/bigphu/sumitex}
 NAME=${SUMITEX_IMAGE:-sumitex/sumitex}
 INCOMING=${SUMITEX_INCOMING:-/srv/sumitex/incoming}
-FILE="sumitex-$VERSION.tar.gz"
+FILE="sumitex-$VERSION.tar"
+CACHE=${SUMITEX_CACHE:-$HOME/.cache/sumitex}
+HERE=$(cd "$(dirname "$0")" && pwd)
 
 # One SSH connection for every step, so the key's passphrase is asked once
 SOCKET_DIR=$(mktemp -d)
 SSH=(ssh -o ControlMaster=auto -o "ControlPath=$SOCKET_DIR/%C" -o ControlPersist=10m)
 cleanup() {
   "${SSH[@]}" -O exit "$SERVER" >/dev/null 2>&1 || true
-  rm -rf "$SOCKET_DIR" "${PACK_DIR:-}"
+  rm -rf "$SOCKET_DIR"
 }
 trap cleanup EXIT
 
-echo "==> Pulling $FROM:$VERSION"
-if ! docker pull "$FROM:$VERSION"; then
-  cat >&2 <<EOF
-
-Could not pull $FROM:$VERSION. Either the workflow hasn't published it yet
-(see the repository's Actions tab), or the image is private: then log in
-once with a token that can read packages, for example
-  gh auth refresh -s read:packages && gh auth token | docker login ghcr.io -u YOUR_GITHUB_NAME --password-stdin
-EOF
-  exit 1
-fi
-docker tag "$FROM:$VERSION" "$NAME:$VERSION"
-
-PACK_DIR=$(mktemp -d)
-LOCAL=$PACK_DIR/$FILE
-echo "==> Packing $NAME:$VERSION (a few minutes)"
-docker save "$NAME:$VERSION" | gzip > "$LOCAL"
+echo "==> Downloading $FROM:$VERSION (resumes if cut off: run this again)"
+mkdir -p "$CACHE"
+LOCAL=$CACHE/$FILE
+python3 "$HERE/fetch-image" "$FROM:$VERSION" "$NAME:$VERSION" "$LOCAL"
 du -h "$LOCAL" | cut -f1 | sed 's/^/    size: /'
 
 echo "==> Uploading to $SERVER:$INCOMING (resumes if cut off: run this again)"
@@ -65,7 +59,15 @@ echo "==> Uploading to $SERVER:$INCOMING (resumes if cut off: run this again)"
 rsync -P --partial -e "${SSH[*]}" "$LOCAL" "$SERVER:$INCOMING/$FILE"
 
 echo "==> Loading it into Docker on the server"
-"${SSH[@]}" "$SERVER" "gunzip -c '$INCOMING/$FILE' | docker load && rm '$INCOMING/$FILE'"
+"${SSH[@]}" "$SERVER" "docker load -i '$INCOMING/$FILE'"
+
+echo "==> Checking that it starts"
+"${SSH[@]}" "$SERVER" "docker run --rm --entrypoint true '$NAME:$VERSION'" || {
+  echo "The image loaded but doesn't start. The upload is kept in $INCOMING on the server, and the download in $CACHE here." >&2
+  exit 1
+}
+"${SSH[@]}" "$SERVER" "rm '$INCOMING/$FILE'"
+rm -rf "$LOCAL" "$CACHE/blobs"
 
 echo
 echo "Done: $NAME:$VERSION is on the server. Next, on the server:"
