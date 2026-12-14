@@ -674,8 +674,8 @@ const _ProjectController = {
           projectTags: Modules.promises.hooks
             .fire('getProjectFolders', userId, projectId)
             .then(
-              ([folders]) =>
-                folders ??
+              results =>
+                results?.[0] ??
                 TagsHandler.promises.getTagsForProject(userId, projectId)
             ),
           userHasInstitutionLicence: InstitutionsFeatures.promises
