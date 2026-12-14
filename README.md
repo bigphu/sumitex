@@ -37,7 +37,8 @@ SumiTeX (墨, *sumi*: the ink of brush calligraphy) is a LaTeX editor for writin
 - **Math auto-expansion:** `//` to `\frac{}{}`, `@a` to `\alpha`, `->` to `\to`, `mat3x4` to a 3 × 4 matrix, inside math only, with your own rules.
 - **A snippet library:** every snippet and shortcut in one place, with a filter, what each inserts, and a switch for each built-in shortcut. Snippets and shortcuts share one plain-text format, and take sizes (`\table3x4`, `\elist5`).
 - **An equation preview that stays put:** a block under the math, steady while you type, keeping the last good render while the formula is half-written.
-- **Folders for your projects:** nested, colour-coded folders on the dashboard. Drag projects onto them, drag folders to rearrange, and open one to see everything inside it. The project list itself sits in islands, like the editor.
+- **A dashboard like Google Drive:** nested, colour-coded folders, each project living in one of them, with shortcuts to other people's projects. List or grid with PDF thumbnails, Home, Recent and Starred, right-click menus, box selection, drag and drop and keyboard shortcuts.
+- **Shared folders:** share a folder with people as viewers or editors, or by a link, and everything inside it is shared too. Where the server allows it, a link works for people without an account too.
 
 Nothing Overleaf or AyakaLeaf offers is removed: stock parts are restyled, moved, or one setting away. [SUMITEX-FEATURES.md](SUMITEX-FEATURES.md) lists every agreed feature and how it behaves.
 
