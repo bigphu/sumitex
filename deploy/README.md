@@ -281,7 +281,7 @@ docker compose up -d
 
 Database changes run on their own at start. To go back, set the old `SUMITEX_VERSION` and restore the backup you made.
 
-**Publishing images (maintainers):** the `SumiTeX image` workflow (`.github/workflows/sumitex-image.yml`) builds and publishes the image when a `v*` tag is pushed, or by hand from the Actions tab for an existing tag. A first-time image is private on GitHub: make the `sumitex` package public in its settings, or log in to `ghcr.io` before pulling.
+**Publishing images (maintainers):** the `SumiTeX image` workflow (`.github/workflows/sumitex-image.yml`) builds and publishes the image when a `v*` tag is pushed, or by hand from the Actions tab for an existing tag. The image takes the repository's visibility: this repository is public, so its images are too and pulling needs no login. A private fork publishes private images: log in to `ghcr.io` before pulling them.
 
 ## When something goes wrong
 
