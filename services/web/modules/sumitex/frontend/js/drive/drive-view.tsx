@@ -26,6 +26,8 @@ import {
   ArrowBendUpRight,
   ArrowCounterClockwise,
   ArrowSquareOut,
+  CaretDown,
+  Check,
   CheckSquare,
   Copy,
   DownloadSimple,
@@ -173,6 +175,9 @@ function neighbour(
   return best?.key ?? null
 }
 
+// The order of a view, as Drive has it: what to sort by and which way,
+// in one menu (a tick on the chosen ones), and a button to reverse it.
+// In both layouts; the list's column heads sort too.
 function SortMenu() {
   const { t } = useTranslation()
   const { sort, setSort, filter } = useProjectListContext()
@@ -181,23 +186,72 @@ function SortMenu() {
     owner: t('owner'),
     lastUpdated: t('last_modified'),
   }
+  // Which way, in words that fit what it's sorted by
+  const ways: Record<Sort['order'], string> =
+    sort.by === 'lastUpdated'
+      ? { desc: 'Newest first', asc: 'Oldest first' }
+      : { asc: 'A to Z', desc: 'Z to A' }
   if (filter === 'recent') {
     return <span className="sx-drive-sort-note">Most recently opened first</span>
   }
+  const tick = (on: boolean) => (
+    <span className="sx-drive-sort-tick" aria-hidden="true">
+      {on && <Check weight="bold" />}
+    </span>
+  )
   return (
     <div className="sx-drive-sort">
       <OLDropdown align="end">
-        <OLDropdownToggle variant="ghost" size="sm" id="sx-drive-sort-toggle">
-          {names[sort.by]}
+        <OLDropdownToggle
+          variant="ghost"
+          size="sm"
+          id="sx-drive-sort-toggle"
+          className="sx-drive-sort-toggle"
+          aria-label={`Sort by ${names[sort.by]}, ${ways[sort.order]}`}
+        >
+          <span>{names[sort.by]}</span>
+          <CaretDown aria-hidden="true" />
         </OLDropdownToggle>
-        <OLDropdownMenu>
+        <OLDropdownMenu className="sx-drive-sort-menu">
+          <li role="none" className="sx-drive-sort-label">
+            Sort by
+          </li>
           {(Object.keys(names) as Sort['by'][]).map(by => (
             <li role="none" key={by}>
               <OLDropdownItem
-                active={sort.by === by}
-                onClick={() => setSort(prev => ({ by, order: prev.order }))}
+                role="menuitemradio"
+                aria-checked={sort.by === by}
+                onClick={() =>
+                  setSort(prev => ({
+                    by,
+                    // dates newest first, names A to Z, when you switch
+                    order:
+                      prev.by === by
+                        ? prev.order
+                        : by === 'lastUpdated'
+                          ? 'desc'
+                          : 'asc',
+                  }))
+                }
               >
+                {tick(sort.by === by)}
                 {names[by]}
+              </OLDropdownItem>
+            </li>
+          ))}
+          <li role="separator" className="sx-drive-sort-divider" />
+          <li role="none" className="sx-drive-sort-label">
+            Order
+          </li>
+          {(Object.keys(ways) as Sort['order'][]).map(order => (
+            <li role="none" key={order}>
+              <OLDropdownItem
+                role="menuitemradio"
+                aria-checked={sort.order === order}
+                onClick={() => setSort(prev => ({ by: prev.by, order }))}
+              >
+                {tick(sort.order === order)}
+                {ways[order]}
               </OLDropdownItem>
             </li>
           ))}
@@ -206,8 +260,8 @@ function SortMenu() {
       <button
         type="button"
         className="sx-drive-icon-button"
-        aria-label={sort.order === 'asc' ? 'Sorted A to Z, oldest first' : 'Sorted Z to A, newest first'}
-        title="Reverse the order"
+        aria-label={`Reverse the order (now ${ways[sort.order]})`}
+        title={`${ways[sort.order]}: reverse`}
         onClick={() =>
           setSort(prev => ({ by: prev.by, order: prev.order === 'asc' ? 'desc' : 'asc' }))
         }
@@ -296,7 +350,7 @@ export default function DriveView() {
     DeleteTagModal,
   } = useTag()
 
-  const [layout, setLayout] = usePersistedState<DriveLayout>(LAYOUT_KEY, 'list')
+  const [layout, setLayout] = usePersistedState<DriveLayout>(LAYOUT_KEY, 'grid')
   const [selectedFolderIds, setSelectedFolderIds] = useState(() => new Set<string>())
   const [anchor, setAnchor] = useState<string | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
@@ -931,7 +985,7 @@ export default function DriveView() {
             </div>
           ) : (
             <div className="sx-drive-controls">
-              {layout === 'grid' && <SortMenu />}
+              <SortMenu />
               <div className="sx-drive-layout" role="group" aria-label="Layout">
                 <button
                   type="button"

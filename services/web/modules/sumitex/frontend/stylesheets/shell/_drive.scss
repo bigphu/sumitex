@@ -155,6 +155,103 @@ $drive-row: 48px;
   font-size: var(--font-size-02);
 }
 
+// The sort button: text and a caret, round like the buttons beside it,
+// no fill until hovered
+.sx-drive-sort-toggle.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--sx-fg);
+  font-size: 13px;
+  font-weight: 500;
+
+  &::after {
+    display: none; // the stock caret; ours is an icon
+  }
+
+  svg {
+    color: var(--sx-muted);
+    font-size: 12px;
+  }
+
+  &:hover,
+  &.show {
+    background: var(--sx-island-raised);
+    color: var(--sx-fg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 1px;
+    box-shadow: none;
+  }
+}
+
+// Its menu, as the right-click menu: raised, rounded, a tick on the
+// chosen ones and the hover on the selection colours
+.sx-drive-sort-menu.dropdown-menu {
+  min-width: 200px;
+  padding: var(--spacing-02) 0;
+  border: 1px solid var(--sx-border);
+  border-radius: 10px;
+  background: var(--sx-island-raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
+  color: var(--sx-fg);
+
+  .sx-drive-sort-label {
+    padding: 6px var(--spacing-05) 2px;
+    color: var(--sx-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .sx-drive-sort-divider {
+    height: 1px;
+    margin: var(--spacing-02) 0;
+    background: var(--sx-border);
+  }
+
+  .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-03);
+    margin: 0;
+    padding: var(--spacing-02) var(--spacing-05) var(--spacing-02)
+      var(--spacing-04);
+    border-radius: 0;
+    background: none;
+    color: var(--sx-fg);
+    font-size: 14px;
+
+    &:hover,
+    &:focus-visible {
+      outline: none;
+      background: var(--sx-selected-bg);
+      color: var(--sx-selected-fg);
+    }
+  }
+
+  .sx-drive-sort-tick {
+    display: inline-flex;
+    flex: none;
+    width: 18px;
+    font-size: 15px;
+    color: var(--sx-accent);
+
+    .dropdown-item:hover &,
+    .dropdown-item:focus-visible & {
+      color: inherit;
+    }
+  }
+}
+
 // ---------- the content: list or grid ----------
 
 .sx-drive-content {
