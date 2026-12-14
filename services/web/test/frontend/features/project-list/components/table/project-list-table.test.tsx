@@ -14,6 +14,7 @@ describe('<ProjectListTable />', function () {
     window.metaAttributesCache.set('ol-tags', [])
     window.metaAttributesCache.set('ol-user_id', userId)
     fetchMock.removeRoutes().clearHistory()
+    localStorage.clear() // SumiTeX: the chosen sort is kept between visits
   })
 
   afterEach(function () {

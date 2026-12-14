@@ -184,6 +184,12 @@ describe('CollaboratorsController', function () {
       default: ctx.TagsHandler,
     }))
 
+    // SumiTeX: the controller fires module hooks (userLeftProject)
+    ctx.Modules = { promises: { hooks: { fire: sinon.stub().resolves() } } }
+    vi.doMock('../../../../app/src/infrastructure/Modules.mjs', () => ({
+      default: ctx.Modules,
+    }))
+
     vi.doMock(
       '../../../../app/src/Features/Authentication/SessionManager.mjs',
       () => ({
