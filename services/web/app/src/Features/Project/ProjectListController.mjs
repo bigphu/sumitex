@@ -738,16 +738,20 @@ async function _getProjects(
   sort = { by: 'lastUpdated', order: 'desc' },
   page = { size: 20 }
 ) {
-  /** @type {[AllUsersProjects, MongoTag[]]} */
+  const fields =
+    'name lastUpdated lastUpdatedBy publicAccesLevel archived trashed owner_ref tokens'
+  /** @type {[AllUsersProjects, MongoTag[], any]} */
   const results = await Promise.all([
-    ProjectGetter.promises.findAllUsersProjects(
-      userId,
-      'name lastUpdated lastUpdatedBy publicAccesLevel archived trashed owner_ref tokens'
-    ),
+    ProjectGetter.promises.findAllUsersProjects(userId, fields),
     _dashboardFolders(userId), // SumiTeX
+    // SumiTeX: and those shared with the user through folders
+    Modules.promises.hooks
+      .fire('getFolderSharedProjects', userId, fields)
+      .then(found => found?.[0]),
   ])
-  const [allProjects, tags] = results
+  const [allProjects, tags, viaFolders] = results
   const formattedProjects = _formatProjects(allProjects, userId)
+  _addFolderSharedProjects(formattedProjects, viaFolders, userId) // SumiTeX
   const filteredProjects = _applyFilters(
     formattedProjects,
     tags,
@@ -824,17 +828,42 @@ function _formatProjects(projects, userId) {
 }
 
 /**
+ * SumiTeX: projects shared through dashboard folders (modules/sumitex,
+ * sharing/), unless the user has them another way already
+ * @param {FormattedProject[]} formattedProjects
+ * @param {{readAndWrite: any[], readOnly: any[]} | undefined} viaFolders
+ * @param {string} userId
+ */
+function _addFolderSharedProjects(formattedProjects, viaFolders, userId) {
+  if (!viaFolders) return
+  const have = new Set(formattedProjects.map(p => p.id))
+  for (const [list, level] of [
+    [viaFolders.readAndWrite, 'readAndWrite'],
+    [viaFolders.readOnly, 'readOnly'],
+  ]) {
+    for (const project of list) {
+      const id = project._id.toString()
+      if (have.has(id)) continue
+      have.add(id)
+      formattedProjects.push(
+        _formatProjectInfo(project, level, Sources.FOLDER, userId)
+      )
+    }
+  }
+}
+
+/**
  * SumiTeX: the dashboard's folders (modules/sumitex, folders/), in the tag
  * shape; Overleaf's tags when no module provides them.
  * @param {string} userId
  * @return {Promise<MongoTag[]>}
  */
 async function _dashboardFolders(userId) {
-  const [folders] = await Modules.promises.hooks.fire(
+  const found = await Modules.promises.hooks.fire(
     'getDashboardFolders',
     userId
   )
-  return folders ?? (await TagsHandler.promises.getAllTags(userId))
+  return found?.[0] ?? (await TagsHandler.promises.getAllTags(userId))
 }
 
 /**

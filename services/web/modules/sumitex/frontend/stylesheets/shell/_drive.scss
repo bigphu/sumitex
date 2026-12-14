@@ -782,3 +782,149 @@ $drive-row: 48px;
   outline-offset: -2px;
   background: color-mix(in srgb, var(--sx-accent) 14%, transparent);
 }
+
+// ---------- "Share…" on a folder (drive/share-dialog.tsx) ----------
+#sx-share-dialog {
+  .sx-share-add,
+  .sx-share-link {
+    display: flex;
+    gap: var(--spacing-03);
+    align-items: center;
+
+    .form-control {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+  }
+
+  .sx-share-role,
+  .sx-share-access {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  .sx-share-heading {
+    margin: var(--spacing-07) 0 var(--spacing-03);
+    font-size: var(--font-size-03);
+    font-weight: 600;
+  }
+
+  .sx-share-people {
+    margin: 0;
+  }
+
+  .sx-share-person {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-04);
+    min-height: 40px;
+    padding: var(--spacing-02) 0;
+  }
+
+  .sx-share-who {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .sx-share-name,
+  .sx-share-email {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sx-share-email,
+  .sx-share-owner,
+  .sx-share-muted {
+    color: var(--sx-muted);
+    font-size: var(--font-size-02);
+  }
+
+  .sx-share-general {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-04);
+  }
+
+  .sx-share-general-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    background: var(--sx-row-active);
+    font-size: 18px;
+  }
+
+  .sx-share-general-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+
+    .sx-share-access {
+      padding-left: 0;
+      border: 0;
+      background-color: transparent;
+      font-weight: 600;
+    }
+  }
+
+  .sx-share-link {
+    margin-top: var(--spacing-04);
+  }
+
+  .sx-share-note,
+  .sx-share-error {
+    margin: var(--spacing-03) 0 0;
+    font-size: var(--font-size-02);
+  }
+
+  .sx-share-note {
+    color: var(--sx-muted);
+  }
+
+  .sx-share-error {
+    color: var(--sx-danger);
+  }
+
+  .sx-share-unshared li {
+    padding: 2px 0;
+  }
+}
+
+// ---------- a shared folder's page, without an account (views/shared-folder.pug) ----------
+.sx-shared-root {
+  margin-top: var(--spacing-06);
+}
+
+.sx-shared-list {
+  margin: 0;
+
+  .sx-shared-list {
+    margin-left: var(--spacing-07);
+  }
+}
+
+.sx-shared-project a,
+.sx-shared-folder-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-03);
+  padding: var(--spacing-02) 0;
+}
+
+.sx-shared-folder-name {
+  font-weight: 600;
+}
+
+.sx-shared-project .material-symbols,
+.sx-shared-folder-name .material-symbols {
+  font-size: 20px;
+}

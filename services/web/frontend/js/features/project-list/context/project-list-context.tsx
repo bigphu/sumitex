@@ -77,9 +77,13 @@ const filters: FilterMap = {
     archived: false,
     trashed: false,
   },
+  // SumiTeX: not those shared through a folder; they are in the folder
   shared: project => {
     return (
-      project.accessLevel !== 'owner' && !project.archived && !project.trashed
+      project.accessLevel !== 'owner' &&
+      project.source !== 'folder' &&
+      !project.archived &&
+      !project.trashed
     )
   },
   archived: {
@@ -108,6 +112,11 @@ export type ProjectListContextValue = {
   sort: Sort
   setSort: React.Dispatch<React.SetStateAction<Sort>>
   tags: Tag[]
+  // SumiTeX: folders others shared with you (never in `tags`, which holds
+  // your own), and taking one off your dashboard
+  sharedFolders: Tag[]
+  removeSharedFolder: (folderId: string) => void
+  setFolderSharedOut: (folderId: string, shared: boolean) => void
   untaggedProjectsCount: number
   projectsPerTag: Record<Tag['_id'], Project[]>
   currentFilterProjectsCount: number
@@ -196,7 +205,43 @@ export function ProjectListProvider({
 
   const [tags, setTags] = useState<Tag[]>(() =>
     // `tag.name` data may be null for some old users
-    olTags.map(tag => ({ ...tag, name: tag.name ?? '' }))
+    olTags
+      .filter(tag => !tag.shared) // SumiTeX: your own folders
+      .map(tag => ({ ...tag, name: tag.name ?? '' }))
+  )
+  // SumiTeX: folders shared with you, kept apart from your own
+  const [sharedFolders, setSharedFolders] = useState<Tag[]>(() =>
+    olTags.filter(tag => tag.shared)
+  )
+  const removeSharedFolder = useCallback((folderId: string) => {
+    setSharedFolders(list => {
+      const gone = new Set([folderId])
+      // and what sits below it, unless shared on its own
+      let grew = true
+      while (grew) {
+        grew = false
+        for (const tag of list) {
+          if (tag.parent_id && gone.has(tag.parent_id) && !gone.has(tag._id)) {
+            gone.add(tag._id)
+            grew = true
+          }
+        }
+      }
+      return list.filter(tag => !gone.has(tag._id))
+    })
+  }, [])
+  // SumiTeX: one of your folders became shared, or stopped being
+  const setFolderSharedOut = useCallback(
+    (folderId: string, shared: boolean) => {
+      setTags(tags =>
+        tags.some(tag => tag._id === folderId && Boolean(tag.shared_out) !== shared)
+          ? tags.map(tag =>
+              tag._id === folderId ? { ...tag, shared_out: shared } : tag
+            )
+          : tags
+      )
+    },
+    []
   )
 
   const driveVersion = useDriveVersion() // SumiTeX
@@ -247,13 +292,16 @@ export function ProjectListProvider({
             !taggedProjectIds.includes(project.id)
         )
       } else {
-        const tag = tags.find(tag => tag._id === selectedTagId)
+        // SumiTeX: one of your folders, or one shared with you
+        const own = tags.find(tag => tag._id === selectedTagId)
+        const tag =
+          own ?? sharedFolders.find(tag => tag._id === selectedTagId)
         if (tag) {
           // SumiTeX: as in Drive, a folder lists the projects that are in
           // it (its subfolders show as rows above them); a search looks
           // through its subfolders too
           const inFolder = searchText.length
-            ? folderProjectIds(tags, tag._id)
+            ? folderProjectIds(own ? tags : sharedFolders, tag._id)
             : new Set(tag.project_ids ?? [])
           filteredProjects = filteredProjects.filter(
             p => !isArchivedOrTrashed(p) && inFolder.has(p.id)
@@ -312,6 +360,7 @@ export function ProjectListProvider({
     loadedProjects,
     maxVisibleProjects,
     tags,
+    sharedFolders,
     filter,
     setFilter,
     selectedTagId,
@@ -679,6 +728,9 @@ export function ProjectListProvider({
       showCustomPicker,
       sort,
       tags,
+      sharedFolders,
+      removeSharedFolder,
+      setFolderSharedOut,
       toggleSelectedProject,
       totalProjectsCount,
       untaggedProjectsCount,
@@ -721,6 +773,9 @@ export function ProjectListProvider({
       showCustomPicker,
       sort,
       tags,
+      sharedFolders,
+      removeSharedFolder,
+      setFolderSharedOut,
       toggleSelectedProject,
       totalProjectsCount,
       untaggedProjectsCount,

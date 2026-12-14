@@ -24,7 +24,13 @@ import LastUpdatedCell from '@/features/project-list/components/table/cells/last
 import ProjectThumbnail from '../thumbnails/project-thumbnail'
 import FolderChips from '../folders/folder-chips'
 import { folderPath, parentOf } from '../folders/folder-tree'
-import { folderItemCount, plural, type DriveItem } from './drive-model'
+import {
+  folderItemCount,
+  isSharedFolder,
+  plural,
+  useFolderListOf,
+  type DriveItem,
+} from './drive-model'
 import { isStarred, openedAt, useDriveVersion } from './drive-store'
 import { useDriveUi, type DriveUi } from './drive-ui'
 import { useDropTarget } from './use-drive-moves'
@@ -49,7 +55,8 @@ function itemProps(ui: DriveUi, item: DriveItem, className: string) {
         ui.onOpen(item, true)
       }
     },
-    draggable: true,
+    // A folder shared with you stays where its owner put it
+    draggable: !(item.kind === 'folder' && isSharedFolder(item.tag)),
     onDragStart: (event: React.DragEvent) => ui.onDragStart(event, item),
     onDragEnd: ui.onDragEnd,
   }
@@ -109,10 +116,13 @@ function FolderIcon({ tag }: { tag: Tag }) {
 
 export function FolderItem({ item }: { item: DriveItem & { kind: 'folder' } }) {
   const ui = useDriveUi()
-  const { tags } = useProjectListContext()
+  const listOf = useFolderListOf()
   useDriveVersion()
   const { tag } = item
-  const { over, props: drop } = useDropTarget(tag._id, ui.moveTo)
+  // yours, or shared with you (no drops; the owner's name; its own path)
+  const shared = isSharedFolder(tag)
+  const tags = listOf(tag)
+  const { over, props: drop } = useDropTarget(tag._id, ui.moveTo, !shared)
   const props = itemProps(ui, item, ui.layout === 'grid' ? 'sx-drive-folder-tile' : 'sx-drive-row')
   const count = plural(folderItemCount(tags, tag), 'item')
   const starred = isStarred('folder', tag._id)
@@ -130,6 +140,7 @@ export function FolderItem({ item }: { item: DriveItem & { kind: 'folder' } }) {
         <span className="sx-drive-name" translate="no" title={folderPath(tags, tag._id)}>
           {tag.name}
         </span>
+        <FolderSharedMark tag={tag} />
         <StarMark starred={starred} />
         <MenuButton item={item} name={tag.name} />
       </div>
@@ -151,9 +162,12 @@ export function FolderItem({ item }: { item: DriveItem & { kind: 'folder' } }) {
         <span className="sx-drive-name" translate="no">
           {tag.name}
         </span>
+        <FolderSharedMark tag={tag} />
         <StarMark starred={starred} />
       </span>
-      <span className="sx-drive-cell sx-drive-cell-owner">You</span>
+      <span className="sx-drive-cell sx-drive-cell-owner" translate={shared ? 'no' : undefined}>
+        {shared ? (tag.shared?.owner ?? '') : 'You'}
+      </span>
       <span
         className="sx-drive-cell sx-drive-cell-date"
         title={tag.updated_at ? formatDate(tag.updated_at) : undefined}
@@ -162,7 +176,11 @@ export function FolderItem({ item }: { item: DriveItem & { kind: 'folder' } }) {
       </span>
       {ui.showLocation && (
         <span className="sx-drive-cell sx-drive-cell-where" translate="no">
-          {parent ? folderPath(tags, parent) : 'Your projects'}
+          {parent
+            ? folderPath(tags, parent)
+            : shared
+              ? 'Shared with you'
+              : 'Your projects'}
         </span>
       )}
       <span className="sx-drive-cell sx-drive-cell-actions">
@@ -170,6 +188,19 @@ export function FolderItem({ item }: { item: DriveItem & { kind: 'folder' } }) {
       </span>
     </div>
   )
+}
+
+/** Shared: with you (by someone), or by you with others */
+function FolderSharedMark({ tag }: { tag: Tag }) {
+  if (tag.shared) {
+    const who = tag.shared.owner ? ` by ${tag.shared.owner}` : ''
+    const label = `Shared with you${who} (${tag.shared.role === 'editor' ? 'can edit' : 'can view'})`
+    return <Users className="sx-drive-mark" aria-label={label} alt={label} weight="bold" />
+  }
+  if (tag.shared_out) {
+    return <Users className="sx-drive-mark" aria-label="Shared" alt="Shared" />
+  }
+  return null
 }
 
 function ProjectMarks({ project }: { project: Project }) {

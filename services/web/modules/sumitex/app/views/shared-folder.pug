@@ -1,0 +1,51 @@
+extends ../../../../app/views/layout-marketing
+include ../../../../app/views/_mixins/material_symbol
+
+//- A shared folder, for a visitor without an account (sharing/ShareRouter.mjs)
+
+block vars
+	- isWebsiteRedesign = true
+	- suppressNavbarRight = true
+
+//- A folder's contents: its projects, then its folders, each indented
+mixin contents(node)
+	ul.list-unstyled.sx-shared-list
+		each project in node.projects
+			li.sx-shared-project
+				a(href=`/sumitex/shared/${token}/project/${project.id}` translate='no')
+					+material-symbol('description')
+					span= project.name
+		each child in node.folders
+			li.sx-shared-folder
+				.sx-shared-folder-name
+					+material-symbol('folder')
+					span(translate='no')= child.name
+				if child.projects.length || child.folders.length
+					+contents(child)
+
+block content
+	main#main-content.content.content-alt
+		.container
+			.row
+				.col-md-10.col-lg-8.mx-auto
+					.card.rounded-4.border-0.shadow
+						.card-body.p-4.p-md-5
+							if found
+								p.text-muted.mb-1 Shared folder
+								h1.h3.mb-3(translate='no')= title
+								p
+									if role === 'editor' && settings.allowAnonymousReadAndWriteSharing
+										| Anyone with this link can open and edit these projects.
+									else
+										| Anyone with this link can open these projects to read them.
+									= ' '
+									a(href=loginUrl) Sign in
+									|  to add the folder to your projects.
+								if tree.projects.length || tree.folders.length
+									.sx-shared-root
+										+contents(tree)
+								else
+									p.text-muted.mb-0 This folder is empty.
+							else
+								h1.h3.mb-3 This link doesn't work
+								p.mb-0 The folder was deleted, or its owner turned the link off.
