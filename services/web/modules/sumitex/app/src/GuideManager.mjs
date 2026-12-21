@@ -186,3 +186,11 @@ export async function openPlayground(userId, { fresh = false } = {}) {
   )
   return projectId
 }
+
+/** An account purged: the records of its handbook and playground go */
+export async function forgetUser(userId) {
+  for (const name of ['sumitexGuideMembers', 'sumitexPlaygrounds']) {
+    const records = await getCollectionInternal(name)
+    await records.deleteMany({ userId: String(userId) })
+  }
+}

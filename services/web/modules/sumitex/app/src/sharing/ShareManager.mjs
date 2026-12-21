@@ -1128,6 +1128,17 @@ export async function forgetFolder(folderId) {
   await (await grants()).deleteMany({ folder_id: folderId })
 }
 
+/**
+ * An account was deleted: what was shared with it goes. Where it was blocked
+ * it stays so, as it can be restored, until it is purged (`blocks`).
+ */
+export async function forgetUser(userId, { blocks = false } = {}) {
+  await (await grants()).deleteMany({
+    user_id: oid(userId),
+    kind: { $in: blocks ? ['user', 'blocked'] : ['user'] },
+  })
+}
+
 export default {
   mayAddTo,
   roleOn,
@@ -1152,4 +1163,5 @@ export default {
   linkTree,
   linkReaches,
   forgetFolder,
+  forgetUser,
 }

@@ -132,6 +132,14 @@ export async function forgetFolder(folderId) {
   await (await stars()).deleteMany({ kind: 'folder', item_id: folder })
 }
 
+/** An account purged: its stars and recent opens go */
+export async function forgetUser(userId) {
+  const user = oid(userId)
+  if (!user) return
+  await (await stars()).deleteMany({ user_id: user })
+  await (await recent()).deleteMany({ user_id: user })
+}
+
 export default {
   getView,
   setStars,
@@ -139,4 +147,5 @@ export default {
   forgetProject,
   forgetUserProject,
   forgetFolder,
+  forgetUser,
 }

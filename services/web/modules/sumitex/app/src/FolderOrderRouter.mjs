@@ -44,6 +44,11 @@ async function write(req, res) {
   res.sendStatus(204)
 }
 
+/** An account purged: its order goes */
+export async function forgetOrder(userId) {
+  await (await collection()).deleteMany({ _id: String(userId) })
+}
+
 export default {
   apply(webRouter) {
     webRouter.get('/sumitex/folders/order', AuthenticationController.requireLogin(), expressify(read))

@@ -3,6 +3,7 @@ import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import { promiseMapWithLimit } from '@overleaf/promise-utils'
 import { fromZodError } from 'zod-validation-error'
+import Modules from '../../../../app/src/infrastructure/Modules.mjs' // SumiTeX
 import { db } from '../../../../app/src/infrastructure/mongodb.mjs'
 import { z } from '../../../../app/src/infrastructure/Validation.mjs'
 import { User } from '../../../../app/src/models/User.mjs'
@@ -719,6 +720,12 @@ async function restoreDeletedUser(userId, admin) {
     })
   } catch (err) {
     logger.warn({ err, userId }, 'failed to restore the projects of the user')
+  }
+  // SumiTeX: and the dashboard folders they were in
+  try {
+    await Modules.promises.hooks.fire('restoreDeletedUser', userId)
+  } catch (err) {
+    logger.warn({ err, userId }, 'failed to restore the folders of the user')
   }
 
   await logOnUser(admin, userId, 'restore-account')
