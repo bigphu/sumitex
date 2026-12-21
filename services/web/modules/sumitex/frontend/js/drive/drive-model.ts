@@ -45,6 +45,26 @@ export function useOpenFolder(): Tag | undefined {
 /** Is it a folder someone shared with you (not one of your own)? */
 export const isSharedFolder = (tag: Tag | undefined) => Boolean(tag?.shared)
 
+/** May you put projects and folders in it? Yours, or shared with you so */
+export const canAddTo = (tag: Tag | undefined) =>
+  Boolean(tag && (!tag.shared || tag.shared.can_add))
+
+/** May you share it? Yours, or one whose owner lets you */
+export const canShare = (tag: Tag) =>
+  !tag.shared || Boolean(tag.shared.permissions?.includes('share'))
+
+/** The folder that is still new to you: this one, or one above it */
+export function newAbove(sharedFolders: Tag[], tag: Tag): string | undefined {
+  const seen = new Set<string>()
+  for (let at: Tag | undefined = tag; at && !seen.has(at._id); ) {
+    if (at.shared?.is_new) return at._id
+    seen.add(at._id)
+    const up: string | null = parentOf(sharedFolders, at)
+    at = sharedFolders.find(other => other._id === up)
+  }
+  return undefined
+}
+
 /** The folder list a folder belongs to: yours, or those shared with you */
 export function useFolderListOf() {
   const { tags, sharedFolders } = useProjectListContext()

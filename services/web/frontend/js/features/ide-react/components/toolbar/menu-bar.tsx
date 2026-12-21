@@ -51,6 +51,7 @@ export const ToolbarMenuBar = () => {
   const openProject = useOpenProject()
 
   const anonymous = getMeta('ol-anonymous')
+  const { download } = useProjectPermissions() // SumiTeX
   const showSupport = getMeta('ol-showSupport')
   const showDocumentation = getMeta('ol-wikiEnabled')
 
@@ -77,14 +78,22 @@ export const ToolbarMenuBar = () => {
       {
         type: 'command',
         label: t('make_a_copy'),
-        disabled: anonymous || isDisabledDueToNetworkStall,
+        disabled: anonymous || !download || isDisabledDueToNetworkStall,
         handler: () => {
           setShowCloneProjectModal(true)
         },
         id: 'copy_project',
       },
     ],
-    [t, setView, view, wordCountEnabled, anonymous, isDisabledDueToNetworkStall]
+    [
+      t,
+      setView,
+      view,
+      wordCountEnabled,
+      anonymous,
+      download, // SumiTeX
+      isDisabledDueToNetworkStall,
+    ]
   )
   const fileMenuStructure: MenuStructure = useMemo(
     () => [
@@ -377,3 +386,4 @@ export const ToolbarMenuBar = () => {
     </>
   )
 }
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX

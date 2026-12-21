@@ -210,6 +210,8 @@ async function setCollaboratorInfo(req, res, next) {
       {},
       auditInfo
     )
+    // SumiTeX: a role chosen again starts without single permissions
+    await Modules.promises.hooks.fire('projectRoleSet', projectId, userId)
     EditorRealTimeController.emitToRoom(
       projectId,
       'project:collaboratorAccessLevel:changed',

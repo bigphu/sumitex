@@ -3,10 +3,13 @@
  * folders from "Your projects" down, pick one (or make one there), then
  * move or add the shortcut. Opens where you are. Folders an item can't go
  * into (itself, inside itself, too deep) are greyed out with the reason.
+ *
+ * Folders shared with you that you can add to are listed under your own:
+ * your projects can go in them.
  */
 import { useMemo, useState } from 'react'
 import classNames from 'classnames'
-import { ArrowLeft, CaretRight, Folder, FolderPlus } from '@phosphor-icons/react'
+import { ArrowLeft, CaretRight, Folder, FolderPlus, Users } from '@phosphor-icons/react'
 import {
   OLModal,
   OLModalBody,
@@ -28,6 +31,7 @@ import {
 } from '../folders/folder-tree'
 import { plural } from './drive-model'
 import type { DraggedItems } from './drag-items'
+import { accessChange, describeAccess } from './access-change'
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
@@ -37,16 +41,27 @@ export default function MoveDialog({
   mode,
   items,
   start,
+  owns,
   onClose,
   onDone,
 }: {
   mode: MoveMode
   items: DraggedItems
+  owns: (projectId: string) => boolean
   start: string | null
   onClose: () => void
   onDone: (target: string | null) => void
 }) {
-  const { tags, addTag } = useProjectListContext()
+  const { tags: own, sharedFolders, addTag } = useProjectListContext()
+  // Those shared with you, where these items can go
+  const others = useMemo(
+    () =>
+      mode === 'move' && !items.folders.length && items.projects.every(owns)
+        ? sharedFolders.filter(tag => tag.shared?.can_add)
+        : [],
+    [mode, items, owns, sharedFolders]
+  )
+  const tags = useMemo(() => [...own, ...others], [own, others])
   const themed = useFeatureFlag('themed-modals')
   const [at, setAt] = useState<string | null>(
     start && tags.some(tag => tag._id === start) ? start : null
@@ -61,7 +76,12 @@ export default function MoveDialog({
     () =>
       tags
         .filter(tag => parentOf(tags, tag) === at)
-        .sort((a, b) => byName.compare(a.name, b.name)),
+        // Yours first
+        .sort(
+          (a, b) =>
+            Number(Boolean(a.shared)) - Number(Boolean(b.shared)) ||
+            byName.compare(a.name, b.name)
+        ),
     [tags, at]
   )
 
@@ -100,6 +120,12 @@ export default function MoveDialog({
       ? 'Shortcuts go in a folder'
       : (problemWith(target) ??
         (alreadyIn(target) ? `Already in ${targetName}` : null))
+
+  // Moving can share the items, or stop sharing them: say so first
+  const change =
+    mode === 'move' && !targetProblem
+      ? accessChange(tags, items, target, owns)
+      : null
 
   const count = items.projects.length + items.folders.length
   const title =
@@ -146,7 +172,7 @@ export default function MoveDialog({
               className="sx-move-back"
               aria-label="Up a level"
               onClick={() => {
-                setChosen(at)
+                setChosen(null) // the place itself, which can be the top
                 setAt(here ? parentOf(tags, here) : null)
               }}
             >
@@ -175,7 +201,7 @@ export default function MoveDialog({
                   'sx-move-off': problem,
                 })}
                 tabIndex={0}
-                onClick={() => !problem && setChosen(tag._id)}
+                onClick={() => !problem && setChosen(chosen === tag._id ? null : tag._id)}
                 onDoubleClick={() => {
                   setAt(tag._id)
                   setChosen(null)
@@ -199,6 +225,12 @@ export default function MoveDialog({
                 <span className="sx-move-name" translate="no">
                   {tag.name}
                 </span>
+                {tag.shared && at === null && (
+                  <span className="sx-move-owner">
+                    <Users aria-hidden="true" />
+                    {tag.shared.owner ?? 'Shared with you'}
+                  </span>
+                )}
                 <button
                   type="button"
                   className="sx-move-open"
@@ -251,6 +283,12 @@ export default function MoveDialog({
             ? targetProblem
             : `${mode === 'move' ? 'Moves to' : 'Adds the shortcut in'} ${targetName}`}
         </p>
+        {change && (
+          <p className="sx-move-access" role="status">
+            <Users aria-hidden="true" />
+            <span>{describeAccess(change, false)}</span>
+          </p>
+        )}
       </OLModalBody>
       <OLModalFooter>
         <OLButton

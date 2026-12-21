@@ -8,6 +8,7 @@ import { isFileRemoved } from '../../../utils/file-diff'
 import ToolbarRestoreFileToVersionButton from './toolbar-restore-file-to-version-button'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 type ToolbarProps = {
   diff: Nullable<Diff>
@@ -21,19 +22,22 @@ export default function Toolbar({
   isCurrentVersion,
 }: ToolbarProps) {
   const { write } = usePermissionsContext()
+  const may = useProjectPermissions() // SumiTeX
   const hasRestoreFileToVersion = useFeatureFlag('revert-file')
 
   const showRestoreFileToVersionButton =
     hasRestoreFileToVersion &&
     selection.selectedFile &&
     write &&
+    may.upload && // SumiTeX: it replaces the file
+    may.remove &&
     !isCurrentVersion
 
   const showRestoreFileButton =
     selection.selectedFile &&
     isFileRemoved(selection.selectedFile) &&
     !showRestoreFileToVersionButton &&
-    write
+    may.upload // SumiTeX
 
   return (
     <div className="history-react-toolbar">

@@ -14,6 +14,7 @@ import AdminAuthorizationHelper from '../Helpers/AdminAuthorizationHelper.mjs'
 import Settings from '@overleaf/settings'
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
 import Modules from '../../infrastructure/Modules.mjs' // SumiTeX
+import { holds, permissionsOfLevel } from './ProjectPermissions.mjs' // SumiTeX
 
 const { hasAdminAccess, getAdminCapabilities } = AdminAuthorizationHelper
 const { ObjectId } = mongodb
@@ -326,7 +327,53 @@ async function getPrivilegeLevelForProjectWithToken(projectId, token) {
   return PrivilegeLevels.NONE
 }
 
-async function canUserReadProject(userId, projectId, token) {
+// SumiTeX: what someone with this level may do, permission by permission
+// (ProjectPermissions.mjs)
+async function getProjectPermissions(userId, projectId, token, privilegeLevel) {
+  const results =
+    privilegeLevel &&
+    privilegeLevel !== PrivilegeLevels.OWNER &&
+    (await Modules.promises.hooks.fire(
+      'projectPermissions',
+      userId,
+      projectId,
+      token,
+      privilegeLevel
+    ))
+  return results?.[0] || permissionsOfLevel(privilegeLevel)
+}
+
+// SumiTeX: may they share the project? Its owner; or someone allowed to,
+// within what they may do themselves (change: who or what it is about)
+async function canUserShareProject(userId, projectId, token, change) {
+  if (await canUserAdminProject(userId, projectId, token)) return true
+  const results = await Modules.promises.hooks.fire(
+    'mayShareProject',
+    userId,
+    projectId,
+    change
+  )
+  return results?.[0] === true
+}
+
+// SumiTeX: may they put a file here? One that is there already is replaced,
+// which takes deleting it too (place: folderId, name, relativePath?)
+async function canUserPutFile(userId, projectId, token, place) {
+  const may = needs =>
+    canUserWriteProjectContent(userId, projectId, token, needs)
+  if (await may(['edit', 'upload', 'delete'])) return true
+  if (!(await may(['upload']))) return false
+  const results = await Modules.promises.hooks.fire(
+    'projectFileAt',
+    projectId,
+    place
+  )
+  if (!results?.[0]) return true
+  return await may(results[0] === 'doc' ? ['edit', 'delete'] : ['delete'])
+}
+
+// SumiTeX: `needs`, the permissions to have besides
+async function canUserReadProject(userId, projectId, token, needs = []) {
   const privilegeLevel = await getPrivilegeLevelForProject(
     userId,
     projectId,
@@ -334,27 +381,46 @@ async function canUserReadProject(userId, projectId, token) {
     { ignoreSiteAdmin: true }
   )
   return (
-    [
+    ([
       PrivilegeLevels.OWNER,
       PrivilegeLevels.READ_AND_WRITE,
       PrivilegeLevels.READ_ONLY,
       PrivilegeLevels.REVIEW,
-    ].includes(privilegeLevel) ||
+    ].includes(privilegeLevel) &&
+      (needs.length === 0 ||
+        holds(
+          await getProjectPermissions(userId, projectId, token, privilegeLevel),
+          needs
+        ))) ||
     (await hasAdminProjectCapability(userId, 'view-project-content'))
   )
 }
 
-async function canUserWriteProjectContent(userId, projectId, token) {
+// SumiTeX: `needs`, what the change takes; by default, editing the text
+async function canUserWriteProjectContent(
+  userId,
+  projectId,
+  token,
+  needs = ['edit']
+) {
   const privilegeLevel = await getPrivilegeLevelForProject(
     userId,
     projectId,
     token,
     { ignoreSiteAdmin: true }
   )
+  const canWrite =
+    needs.join() === 'edit'
+      ? [PrivilegeLevels.OWNER, PrivilegeLevels.READ_AND_WRITE].includes(
+          privilegeLevel
+        )
+      : holds(
+          await getProjectPermissions(userId, projectId, token, privilegeLevel),
+          needs
+        )
   return (
-    [PrivilegeLevels.OWNER, PrivilegeLevels.READ_AND_WRITE].includes(
-      privilegeLevel
-    ) || (await hasAdminProjectCapability(userId, 'modify-project-content'))
+    canWrite ||
+    (await hasAdminProjectCapability(userId, 'modify-project-content'))
   )
 }
 
@@ -492,6 +558,9 @@ export default {
     canUserWriteProjectSettings,
     canUserRenameProject,
     canUserAdminProject,
+    canUserPutFile, // SumiTeX
+    canUserShareProject, // SumiTeX
+    getProjectPermissions, // SumiTeX
     getPrivilegeLevelForProject,
     getPrivilegeLevelForProjectWithProjectAccess,
     isRestrictedUserForProject,

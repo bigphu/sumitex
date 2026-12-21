@@ -1,8 +1,9 @@
 // The Share dialog. Upstream builds it light in both themes (no themed
 // version), so it takes the light token set and the look of the other
 // dialogs: hairline border and rules, a smaller title, square-ish buttons
-// and fields with the accent focus ring.
-.modal-content:has(.modal-body-share) {
+// and fields with the accent focus ring. (Not the themed dialogs that also
+// carry its class: "Removed from project", "Out of sync".)
+.modal:not(.modal-themed) .modal-content:has(.modal-body-share) {
   @include sx-light-tokens;
 
   border: 1px solid var(--sx-border);

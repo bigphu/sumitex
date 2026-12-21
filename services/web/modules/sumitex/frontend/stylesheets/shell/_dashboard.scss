@@ -459,6 +459,19 @@ body:has(.project-ds-nav-page) {
       left: calc(var(--sx-side-pad) + var(--sx-folder-indent) - 2px);
     }
 
+    > li.sx-folders-new > button {
+      gap: 0;
+      padding-left: calc(var(--sx-side-pad) + var(--sx-side-chevron));
+
+      svg {
+        width: 14px;
+        margin-right: calc(
+          var(--sx-side-label) - var(--sx-side-pad) - var(--sx-side-chevron) -
+            14px
+        );
+      }
+    }
+
     // "Not in a folder" lines up with the labels
     > li.tag.untagged > button.tag-name {
       padding-left: var(--sx-side-label) !important;

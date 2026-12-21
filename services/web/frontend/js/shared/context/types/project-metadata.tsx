@@ -3,6 +3,7 @@ import { PublicAccessLevel } from '../../../../../types/public-access-level'
 import { ProjectSettings } from '@/features/ide-settings/utils/api'
 import { Folder } from '../../../../../types/folder'
 import { ExtractStrict } from '../../../../../types/utils'
+import type { Permission } from '@modules/sumitex/frontend/js/sharing/permissions' // SumiTeX
 
 export type ProjectMember = {
   _id: UserId
@@ -50,6 +51,7 @@ export type MyAccessRequest = Pick<
 
 export interface ProjectMetadata extends ProjectSettings {
   _id: string
+  sumitexPermissions?: Permission[] // SumiTeX: what you may do in it
   members: ProjectMember[]
   invites: ProjectMember[]
   editAccessRequests?: EditAccessRequest[]

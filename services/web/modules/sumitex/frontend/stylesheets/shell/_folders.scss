@@ -8,7 +8,7 @@
 // ---------- sidebar ----------
 
 .project-list-filters {
-  // "FOLDERS" with a + on the right; also the drop target for "move to top"
+  // "FOLDERS"; also the drop target for "move to top"
   > li.sx-folders-header {
     display: flex;
     align-items: center;
@@ -33,29 +33,6 @@
       }
     }
 
-    .sx-folders-add {
-      display: grid;
-      place-items: center;
-      width: 24px !important;
-      height: 24px;
-      padding: 0 !important;
-      border: none;
-      border-radius: var(--border-radius-base);
-      background: none;
-      color: var(--content-secondary-themed);
-
-      svg {
-        width: 14px;
-        height: 14px;
-      }
-
-      &:hover,
-      &:focus-visible {
-        background: var(--ds-nav-hover-bg);
-        color: var(--ds-nav-color);
-      }
-    }
-
     &.sx-drop {
       outline: 2px solid var(--sx-accent);
       outline-offset: -2px;
@@ -65,6 +42,32 @@
     &.sx-drop-bad {
       outline: 2px dashed var(--sx-danger);
       outline-offset: -2px;
+    }
+  }
+
+  // "+ New folder", a row of its own above the tree
+  > li.sx-folders-new > button {
+    display: flex;
+    gap: var(--spacing-04);
+    align-items: center;
+    width: 100%;
+    min-height: 34px;
+    padding: var(--spacing-02) var(--spacing-05);
+    border: none;
+    border-radius: var(--border-radius-medium);
+    background: none;
+    color: var(--content-secondary-themed);
+    text-align: start;
+
+    svg {
+      flex: none;
+      width: 14px;
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: var(--ds-nav-hover-bg);
+      color: var(--content-primary-themed);
     }
   }
 

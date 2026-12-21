@@ -41,6 +41,7 @@ import { usePermissionsContext } from '@/features/ide-react/context/permissions-
 import { FileTreeEntity } from '@ol-types/file-tree-entity'
 import { Doc } from '@ol-types/doc'
 import { isValidTeXFile } from '@/main/is-valid-tex-file'
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 type DroppedFile = File & {
   relativePath?: string
@@ -65,6 +66,7 @@ const FileTreeActionableContext = createContext<
       canDelete: boolean
       canBulkDelete: boolean
       canRename: boolean
+      canMove: boolean // SumiTeX
       canCreate: boolean
       parentFolderId: string
       selectedFileName: string | null | undefined
@@ -238,6 +240,7 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
   const { fileTreeReadOnly } = useFileTreeData()
   const { indexAllReferences } = useReferencesContext()
   const { write } = usePermissionsContext()
+  const may = useProjectPermissions() // SumiTeX
 
   const rootDocId = project?.rootDocId
 
@@ -514,7 +517,7 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
 
   // build the path for downloading a single file or doc
   const downloadPath = useMemo(() => {
-    if (selectedEntityIds.size === 1) {
+    if (selectedEntityIds.size === 1 && may.download) {
       const [selectedEntityId] = selectedEntityIds
       const selectedEntity = findInTree(fileTreeData, selectedEntityId)
 
@@ -526,7 +529,7 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
         return `/project/${projectId}/doc/${selectedEntityId}/download`
       }
     }
-  }, [fileTreeData, projectId, selectedEntityIds])
+  }, [fileTreeData, projectId, selectedEntityIds, may.download])
 
   const canSetRootDocId = useMemo(() => {
     // must have write permission on the project
@@ -558,11 +561,14 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
 
   const value = useMemo(
     () => ({
-      canDelete: write && selectedEntityIds.size > 0 && !isRootFolderSelected,
+      canDelete:
+        may.remove && selectedEntityIds.size > 0 && !isRootFolderSelected,
       canBulkDelete:
-        write && selectedEntityIds.size > 1 && !isRootFolderSelected,
-      canRename: write && selectedEntityIds.size === 1 && !isRootFolderSelected,
-      canCreate: write && selectedEntityIds.size < 2,
+        may.remove && selectedEntityIds.size > 1 && !isRootFolderSelected,
+      canRename:
+        may.organize && selectedEntityIds.size === 1 && !isRootFolderSelected,
+      canMove: may.organize, // SumiTeX
+      canCreate: may.upload && selectedEntityIds.size < 2,
       ...state,
       parentFolderId,
       selectedFileName,
@@ -608,7 +614,7 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
       startRenaming,
       startUploadingDocOrFile,
       state,
-      write,
+      may, // SumiTeX
       canSetRootDocId,
       setRootDocId,
     ]

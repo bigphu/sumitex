@@ -6,6 +6,7 @@ import { useCommandProvider } from '../../hooks/use-command-provider'
 import DropdownMenuItem from '@/shared/components/dropdown/dropdown-menu-item'
 import { useRootDoc } from '@/shared/hooks/use-root-doc'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 type ExportProjectWithConversionProps = {
   featureFlag?: string
@@ -22,6 +23,7 @@ export const ExportProjectWithConversionButton: FC<
   const enablePandocConversions =
     getMeta('ol-ExposedSettings')?.enablePandocConversions
   const anonymous = getMeta('ol-anonymous')
+  const { download } = useProjectPermissions() // SumiTeX
   const getRootDocInfo = useRootDoc()
   const { openDocs } = useEditorManagerContext()
   const downloadConversion = useConvertProject(
@@ -31,7 +33,10 @@ export const ExportProjectWithConversionButton: FC<
   )
 
   const showExportButton =
-    splitTestEnabledIfNeeded && enablePandocConversions && !anonymous
+    splitTestEnabledIfNeeded &&
+    enablePandocConversions &&
+    !anonymous &&
+    download // SumiTeX
 
   useCommandProvider(
     () =>

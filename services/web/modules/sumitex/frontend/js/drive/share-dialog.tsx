@@ -1,35 +1,67 @@
 /**
- * "Share…" on one of your folders, as Google Drive has it: add people by
- * email as viewers or editors, change or remove them, and turn the folder's
- * link on or off. Sharing reaches every folder inside it and the projects
- * that live there; shortcuts to others' projects are listed as not shared.
+ * "Share…" on a folder: the Share popup (sharing/share-popup.tsx) with a
+ * folder's people and link. For its owner, and for those given "Share with
+ * others". Sharing reaches every folder inside it and the projects that live
+ * there; shortcuts to others' projects are listed as not shared.
  * (The server: modules/sumitex/app/src/sharing/.)
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Copy, Link, LockSimple } from '@phosphor-icons/react'
-import {
-  OLModal,
-  OLModalBody,
-  OLModalFooter,
-  OLModalHeader,
-  OLModalTitle,
-} from '@/shared/components/ol/ol-modal'
-import OLButton from '@/shared/components/ol/ol-button'
-import OLFormControl from '@/shared/components/ol/ol-form-control'
-import OLFormSelect from '@/shared/components/ol/ol-form-select'
+import { UsersThree } from '@phosphor-icons/react'
 import { deleteJSON, getJSON, postJSON } from '@/infrastructure/fetch-json'
-import { useFeatureFlag } from '@/shared/context/split-test-context'
 import getMeta from '@/utils/meta'
-import type { Tag } from '../../../../../app/src/Features/Tags/types'
-import { notify } from './drive-notice'
+import type { SharedTo, Tag } from '../../../../../app/src/Features/Tags/types'
+import { dismissNotice } from './drive-notice'
+import {
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  describePermissions,
+  holds,
+  isPlainRole,
+  roleOf,
+  type Permission,
+  type Role,
+} from '../sharing/permissions'
+import { useQueue } from '../sharing/use-queue'
+import SharePopup, { type ShareEntry, type ShareSource } from '../sharing/share-popup'
 
-type Role = 'viewer' | 'editor'
+const ROLES: Role[] = ['viewer', 'reviewer', 'editor']
+// Never through a link: anyone could let anyone in
+const LINK_PERMISSIONS = PERMISSIONS.filter(item => item !== 'share')
+const LINK_CAN: Record<Role, string> = {
+  viewer: 'Anyone who has it can view',
+  reviewer: 'Anyone who has it can suggest changes',
+  editor: 'Anyone who has it can edit',
+}
 
-type Sharing = {
+type Person = {
+  user_id: string
+  email: string
+  name: string
+  role: Role
+  permissions: Permission[]
+}
+
+export type Sharing = {
   folder: { _id: string; name: string }
-  people: { user_id: string; email: string; name: string; role: Role }[]
-  link: { role: Role; url: string; path: string; joined: number } | null
-  above: { people: number; link: boolean; folders: string[] }
+  mine: Permission[] // what you may do in it, and so give at most
+  isOwner: boolean
+  owner: { email: string; name: string } | null
+  people: Person[]
+  // the link, and who opened it signed in (without those invited)
+  link: {
+    role: Role
+    permissions: Permission[]
+    url: string
+    path: string
+    people: Person[]
+  } | null
+  above: {
+    people: number
+    link: boolean
+    folders: string[]
+    editorsAdd: boolean
+  }
+  editorsAdd: boolean // may its editors put projects and folders in it?
   notShared: {
     project_id: string
     name: string
@@ -40,317 +72,251 @@ type Sharing = {
   publicAccess: boolean
 }
 
-const message = (err: any, fallback: string) =>
-  err?.data?.message || err?.message || fallback
+/** Who the folder is shared with now, as the dashboard keeps it */
+export const sharedToOf = ({ people, link }: Sharing): SharedTo | null =>
+  people.length || link
+    ? {
+        people: [...people, ...(link?.people ?? [])].map(person => ({
+          id: person.user_id,
+          name: person.name,
+          role: person.role,
+        })),
+        link: link?.role ?? null,
+        joined: link?.people.length ?? 0,
+      }
+    : null
 
-// A round mark with someone's first letter, as the account menu has it
-function Avatar({ name }: { name: string }) {
-  const letter = (name.trim()[0] || '?').toUpperCase()
-  return (
-    <span className="sx-share-avatar" aria-hidden="true">
-      {letter}
-    </span>
-  )
-}
-
-function RoleSelect({
-  value,
-  onChange,
-  label,
-  withRemove,
-  quiet,
-}: {
-  value: Role
-  onChange: (role: Role | 'remove') => void
-  label: string
-  withRemove?: boolean
-  // in a row of the list: no box until hovered
-  quiet?: boolean
-}) {
-  return (
-    <OLFormSelect
-      className={`sx-share-role${quiet ? ' sx-share-quiet' : ''}`}
-      aria-label={label}
-      value={value}
-      onChange={event => onChange(event.target.value as Role | 'remove')}
-    >
-      <option value="viewer">Viewer</option>
-      <option value="editor">Editor</option>
-      {withRemove && <option value="remove">Remove access</option>}
-    </OLFormSelect>
-  )
-}
+const count = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 
 export default function ShareDialog({
   folder,
   onClose,
   onSharedChange,
+  onEditorsAdd,
 }: {
   folder: Tag
   onClose: () => void
-  // whether the folder is shared at all now (for its mark on the dashboard)
-  onSharedChange: (shared: boolean) => void
+  // who the folder is shared with now, or null (for the dashboard)
+  onSharedChange?: (to: SharedTo | null) => void
+  onEditorsAdd: (on: boolean) => void
 }) {
-  const themed = useFeatureFlag('themed-modals')
-  const myEmail = getMeta('ol-usersEmail') || ''
   const base = `/sumitex/folders/${folder._id}/sharing`
+  const myId = getMeta('ol-user_id')
   const [sharing, setSharing] = useState<Sharing | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [emails, setEmails] = useState('')
-  const [role, setRole] = useState<Role>('viewer')
-  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const sharedChange = useRef(onSharedChange)
   sharedChange.current = onSharedChange
 
   const load = useCallback(async () => {
-    try {
-      const next = await getJSON<Sharing>(base)
-      setSharing(next)
-      sharedChange.current(next.people.length > 0 || Boolean(next.link))
-    } catch (err) {
-      setError(message(err, 'Could not load the sharing settings.'))
-    }
+    const next = await getJSON<Sharing>(base)
+    setSharing(next)
+    sharedChange.current?.(sharedToOf(next))
   }, [base])
 
+  // A message about something else would cover the popup
+  useEffect(dismissNotice, [])
   useEffect(() => {
-    load()
+    load().catch(err =>
+      setFailed(err?.data?.message || 'Could not load the sharing settings.')
+    )
   }, [load])
 
-  const run = async (work: () => Promise<unknown>) => {
-    setBusy(true)
-    setError(null)
+  // Several quick changes are shown at once; what the server has, after the
+  // last (also when one failed: a switch goes back)
+  const running = useRef(0)
+  const inTurn = useQueue()
+  const run = async <T,>(work: () => Promise<T>): Promise<T> => {
+    running.current++
     try {
-      await work()
-      await load()
-    } catch (err) {
-      setError(message(err, 'That did not work. Try again.'))
+      return await inTurn(work)
     } finally {
-      setBusy(false)
+      if (--running.current === 0) await load().catch(() => {})
     }
   }
+  const show = (change: (now: Sharing) => Sharing) =>
+    setSharing(now => now && change(now))
 
-  const addPeople = (event: React.FormEvent) => {
-    event.preventDefault()
-    const list = emails
-      .split(/[\s,;]+/)
-      .map(email => email.trim())
-      .filter(Boolean)
-    if (!list.length) return
-    run(async () => {
-      const result = await postJSON<{ added: number; notFound: string[] }>(
-        `${base}/people`,
-        { body: { emails: list, role } }
-      )
-      setEmails(result.notFound.join(', '))
-      if (result.notFound.length) {
-        setError(
-          `No account for ${result.notFound.join(', ')}. They need to sign up first.`
-        )
-      }
-    })
+  const mine = sharing?.mine ?? PERMISSIONS
+  const isOwner = sharing?.isOwner ?? true
+  const link = sharing?.link ?? null
+  const canAdd = !sharing || (sharing.editorsAdd && sharing.above.editorsAdd)
+
+  const entry = (person: Person, via?: 'link'): ShareEntry => ({
+    id: person.user_id,
+    name: person.name,
+    email: person.email,
+    permissions: person.permissions,
+    via,
+    isYou: person.user_id === myId,
+    locked:
+      !isOwner && (person.user_id === myId || !holds(mine, person.permissions)),
+  })
+  const undo = (what: string) => () =>
+    run(() => postJSON(`${base}/undo/${what}`))
+
+  const changePerson = (
+    id: string,
+    permissions: Permission[],
+    body: { role: Role } | { permissions: Permission[] }
+  ) => {
+    show(now => ({
+      ...now,
+      people: now.people.map(other =>
+        other.user_id === id
+          ? { ...other, permissions, role: roleOf(permissions) }
+          : other
+      ),
+    }))
+    return run(() => postJSON(`${base}/people/${id}`, { body })).then(() => {})
   }
-
-  const changePerson = (userId: string, next: Role | 'remove') =>
-    run(() =>
-      next === 'remove'
-        ? deleteJSON(`${base}/people/${userId}`)
-        : postJSON(`${base}/people/${userId}`, { body: { role: next } })
+  const changeLink = (
+    permissions: Permission[],
+    body: { role: Role } | { permissions: Permission[] }
+  ) => {
+    show(now =>
+      now.link
+        ? {
+            ...now,
+            link: { ...now.link, permissions, role: roleOf(permissions) },
+          }
+        : now
     )
-
-  const setLink = (next: Role | null) =>
-    run(() => postJSON(`${base}/link`, { body: { role: next } }))
-
-  // The address in the browser: the same site the people you share with use
-  const linkUrl = sharing?.link
-    ? `${window.location.origin}${sharing.link.path}`
-    : ''
-
-  const copyLink = async () => {
-    if (!linkUrl) return
-    try {
-      await navigator.clipboard.writeText(linkUrl)
-      notify('Link copied')
-    } catch {
-      setError('Could not copy. Select the link and copy it.')
-    }
+    return run(() => postJSON(`${base}/link`, { body })).then(() => {})
   }
 
-  const link = sharing?.link
-  return (
-    <OLModal
-      show
-      animation
-      onHide={onClose}
-      id="sx-share-dialog"
-      backdrop="static"
-      themed={themed}
-    >
-      <OLModalHeader>
-        <OLModalTitle>
-          Share “<span translate="no">{folder.name}</span>”
-        </OLModalTitle>
-      </OLModalHeader>
-      <OLModalBody>
-        <form className="sx-share-add" onSubmit={addPeople}>
-          <OLFormControl
-            type="text"
-            placeholder="Add people by email"
-            aria-label="Email addresses, separated by commas"
-            value={emails}
-            onChange={event => setEmails(event.target.value)}
-            disabled={busy || !sharing}
-          />
-          <RoleSelect value={role} onChange={next => setRole(next as Role)} label="Their role" />
-          <OLButton
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={busy || !sharing || !emails.trim()}
-          >
-            Share
-          </OLButton>
-        </form>
+  const setEditorsAdd = async (on: boolean) => {
+    show(now => ({ ...now, editorsAdd: on }))
+    await run(() => postJSON(`${base}/editors-add`, { body: { on } }))
+    onEditorsAdd(on)
+  }
 
-        {error && (
-          <p className="sx-share-error" role="alert">
-            {error}
-          </p>
-        )}
-
-        <h3 className="sx-share-heading">People with access</h3>
-        <ul className="sx-share-people list-unstyled">
-          <li className="sx-share-person">
-            <Avatar name={myEmail || 'You'} />
-            <span className="sx-share-who">
-              <span className="sx-share-name">You</span>
-              {myEmail && (
-                <span className="sx-share-email" translate="no">
-                  {myEmail}
-                </span>
-              )}
-            </span>
-            <span className="sx-share-owner">Owner</span>
-          </li>
-          {sharing?.people.map(person => (
-            <li key={person.user_id} className="sx-share-person">
-              <Avatar name={person.name || person.email} />
-              <span className="sx-share-who" translate="no">
-                <span className="sx-share-name">{person.name}</span>
-                {person.name !== person.email && (
-                  <span className="sx-share-email">{person.email}</span>
-                )}
-              </span>
-              <RoleSelect
-                value={person.role}
-                onChange={next => changePerson(person.user_id, next)}
-                label={`Role for ${person.name}`}
-                withRemove
-                quiet
-              />
-            </li>
-          ))}
-        </ul>
-        {sharing &&
-          (sharing.above.people > 0 || sharing.above.link) &&
-          sharing.above.folders.length > 0 && (
+  const linkCustom = Boolean(link && !isPlainRole(link.permissions, LINK_PERMISSIONS))
+  const source: ShareSource = {
+    name: folder.name,
+    ready: Boolean(sharing),
+    failed: sharing ? null : failed,
+    canShare: true,
+    owner: sharing?.owner ? { ...sharing.owner, isYou: isOwner } : null,
+    people: [
+      ...(sharing?.people ?? []).map(person => entry(person)),
+      ...(link?.people ?? []).map(person => entry(person, 'link')),
+    ],
+    mine,
+    roles: ROLES,
+    shown: PERMISSIONS,
+    notes: canAdd ? undefined : { add: 'Turned off for the whole folder' },
+    async add(emails, role) {
+      const { added, notFound } = await run(() =>
+        postJSON<{ added: number; notFound: string[] }>(`${base}/people`, {
+          body: { emails, role },
+        })
+      )
+      return {
+        text: added ? `Shared with ${count(added)}` : undefined,
+        left: notFound,
+        problem: notFound.length
+          ? `No account for ${notFound.join(', ')}. They need to sign up first.`
+          : added
+            ? undefined
+            : 'They have access already.',
+      }
+    },
+    setRole: (person, role) =>
+      changePerson(person.id, ROLE_PERMISSIONS[role], { role }),
+    setPermissions: (person, permissions) =>
+      changePerson(person.id, permissions, { permissions }),
+    async remove(person) {
+      await run(() => deleteJSON(`${base}/people/${person.id}`))
+      return { text: `Removed ${person.name}`, undo: undo(person.id) }
+    },
+    link: sharing && {
+      on: Boolean(link),
+      canChange: !link || isOwner || holds(mine, link.permissions),
+      async setOn(on) {
+        const lost = link?.people.length ?? 0
+        await run(() =>
+          postJSON(`${base}/link`, { body: { role: on ? 'viewer' : null } })
+        )
+        if (on) return { text: 'Link on' }
+        return {
+          text: lost ? `Link off for ${count(lost)}` : 'Link off',
+          undo: undo('link'),
+        }
+      },
+      description: !link
+        ? 'Only people you add can open it'
+        : linkCustom
+          ? describePermissions(link.permissions, LINK_PERMISSIONS)
+          : LINK_CAN[link.role],
+      role: link?.role ?? 'viewer',
+      custom: linkCustom,
+      roles: ROLES,
+      setRole: role => changeLink(ROLE_PERMISSIONS[role], { role }),
+      // The address in the browser: the same site the people you share with use
+      url: link ? `${window.location.origin}${link.path}` : '',
+      note: !sharing.publicAccess
+        ? 'They need an account here to open it.'
+        : link && !holds(['download'], link.permissions) && !sharing.anonymousEditing
+          ? 'Without an account, people can only view.'
+          : undefined,
+      access: link
+        ? {
+            permissions: link.permissions,
+            shown: LINK_PERMISSIONS,
+            set: permissions => changeLink(permissions, { permissions }),
+          }
+        : undefined,
+    },
+    manageExtra: save => sharing && (
+      <>
+        {sharing.above.folders.length > 0 &&
+          (sharing.above.people > 0 || sharing.above.link) && (
             <p className="sx-share-note">
               Also shared through “
-              <span translate="no">{sharing.above.folders.join('”, “')}</span>
-              ”, the folder above
-              {sharing.above.people > 0 &&
-                ` (${sharing.above.people} ${sharing.above.people === 1 ? 'person' : 'people'})`}
+              <span translate="no">{sharing.above.folders.join('”, “')}</span>”, the
+              folder above
+              {sharing.above.people > 0 && ` (${count(sharing.above.people)})`}
               {sharing.above.link && ', and by its link'}. Change that there.
             </p>
           )}
-
-        <h3 className="sx-share-heading">General access</h3>
-        <div className="sx-share-box">
-          <div className="sx-share-general">
-            <span
-              className={`sx-share-general-icon${link ? ' sx-share-general-on' : ''}`}
-              aria-hidden="true"
-            >
-              {link ? <Link /> : <LockSimple />}
-            </span>
-            <div className="sx-share-general-text">
-              <OLFormSelect
-                className="sx-share-access sx-share-quiet"
-                aria-label="Who can open it"
-                value={link ? 'link' : 'restricted'}
-                disabled={busy || !sharing}
-                onChange={event =>
-                  setLink(event.target.value === 'link' ? 'viewer' : null)
-                }
-              >
-                <option value="restricted">Restricted</option>
-                <option value="link">Anyone with the link</option>
-              </OLFormSelect>
-              <span className="sx-share-muted">
-                {link
-                  ? `Anyone with the link can ${link.role === 'editor' ? 'edit' : 'view'} the projects in it${
-                      link.joined
-                        ? ` (${link.joined} ${link.joined === 1 ? 'person has' : 'people have'} opened it signed in)`
-                        : ''
-                    }`
-                  : 'Only people added here can open it'}
-              </span>
-            </div>
-            {link && (
-              <RoleSelect
-                value={link.role}
-                onChange={next => setLink(next as Role)}
-                label="Role for anyone with the link"
-                quiet
-              />
-            )}
-          </div>
-          {link && (
-            <div className="sx-share-link">
-              <OLFormControl
-                type="text"
-                readOnly
-                value={linkUrl}
-                aria-label="The folder's link"
-                onFocus={event => event.currentTarget.select()}
-              />
-              <OLButton
-                variant="secondary"
-                size="sm"
-                onClick={copyLink}
-                leadingIcon={<Copy />}
-              >
-                Copy link
-              </OLButton>
+        {isOwner &&
+          (sharing.people.length > 0 || link || sharing.above.folders.length > 0) && (
+            <div className="sx-share-box sx-share-option">
+              <div className="sx-share-general">
+                <span className="sx-share-general-icon" aria-hidden="true">
+                  <UsersThree />
+                </span>
+                <label className="sx-share-general-text" htmlFor="sx-editors-add">
+                  <span className="sx-share-name">
+                    Editors can add projects and folders
+                  </span>
+                  <span className="sx-share-muted">
+                    {sharing.above.editorsAdd
+                      ? 'What they add stays theirs'
+                      : 'Off in a folder above this one'}
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  id="sx-editors-add"
+                  role="switch"
+                  className={`sx-switch${canAdd ? ' sx-switch-on' : ''}`}
+                  aria-checked={canAdd}
+                  disabled={!sharing.above.editorsAdd}
+                  onClick={() => save(() => setEditorsAdd(!sharing.editorsAdd))}
+                />
+              </div>
             </div>
           )}
-        </div>
-        {link && (
-          <>
-            {sharing && !sharing.publicAccess && (
-              <p className="sx-share-note">
-                This server asks everyone to sign in, so people need an
-                account to open the link.
-              </p>
-            )}
-            {sharing?.publicAccess && link.role === 'editor' && !sharing.anonymousEditing && (
-              <p className="sx-share-note">
-                People without an account can only view: this server doesn't
-                allow editing without signing in.
-              </p>
-            )}
+        {sharing.notShared.length > 0 && (
+          <details className="sx-share-more">
+            <summary>
+              {sharing.notShared.length === 1
+                ? '1 shortcut isn’t shared'
+                : `${sharing.notShared.length} shortcuts aren’t shared`}
+            </summary>
             <p className="sx-share-note">
-              Turning the link off takes access away from people who joined
-              through it.
-            </p>
-          </>
-        )}
-
-        {sharing && sharing.notShared.length > 0 && (
-          <>
-            <h3 className="sx-share-heading">Not shared</h3>
-            <p className="sx-share-note">
-              Shortcuts give no access: these belong to someone else, who
-              decides who can open them.
+              These belong to someone else, who decides who can open them.
             </p>
             <ul className="sx-share-unshared list-unstyled">
               {sharing.notShared.map(item => (
@@ -365,15 +331,10 @@ export default function ShareDialog({
                 </li>
               ))}
             </ul>
-          </>
+          </details>
         )}
-      </OLModalBody>
-      <OLModalFooter>
-        <OLButton variant="primary" size="sm" onClick={onClose}>
-          Done
-        </OLButton>
-      </OLModalFooter>
-    </OLModal>
-  )
+      </>
+    ),
+  }
+  return <SharePopup source={source} onClose={onClose} />
 }
-

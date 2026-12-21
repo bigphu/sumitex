@@ -6,6 +6,7 @@ import { ActiveDropdown } from '../../../hooks/use-dropdown-active-item'
 import RestoreProject from './menu-item/restore-project'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useHistoryContext } from '@/features/history/context/history-context'
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 type VersionDropdownContentProps = {
   projectId: string
@@ -28,18 +29,26 @@ function HistoryDropdownContent({
   }, [closeDropdownForItem, version])
 
   const permissions = usePermissionsContext()
+  const may = useProjectPermissions() // SumiTeX
 
   return (
     <>
       {permissions.labelVersion && (
         <AddLabel version={version} closeDropdown={closeDropdown} />
       )}
-      <Download
-        projectId={projectId}
-        version={version}
-        closeDropdown={closeDropdown}
-      />
-      {permissions.write && !isCurrentVersion && (
+      {may.download && ( // SumiTeX
+        <Download
+          projectId={projectId}
+          version={version}
+          closeDropdown={closeDropdown}
+        />
+      )}
+      {/* may: SumiTeX, everything that restoring changes */}
+      {permissions.write &&
+        may.upload &&
+        may.remove &&
+        may.organize &&
+        !isCurrentVersion && (
         <RestoreProject
           projectId={projectId}
           version={version}

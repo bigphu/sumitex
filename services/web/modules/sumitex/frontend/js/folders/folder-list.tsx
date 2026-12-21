@@ -13,10 +13,11 @@
  *   to move it to the top. The order is the user's own
  *   (use-folder-order.ts). A drop that isn't allowed (inside itself, too
  *   deep) shows why and does nothing.
- * - Each folder's menu: New subfolder, Edit, Move to top level, Delete.
- *   Deleting a folder moves the folders inside it up a level.
+ * - "New folder" under the heading makes one at the top level.
+ * - Each folder's menu ("⋮", or a right-click) is the one it has in the main
+ *   area (drive/folder-actions.tsx).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import classNames from 'classnames'
 import {
@@ -32,21 +33,12 @@ import {
   UNCATEGORIZED_KEY,
   useProjectListContext,
 } from '@/features/project-list/context/project-list-context'
-import useTag from '@/features/project-list/hooks/use-tag'
 import { addProjectsToTag, moveTag } from '@/features/project-list/util/api'
-import {
-  OLDropdown,
-  OLDropdownItem,
-  OLDropdownMenu,
-  OLDropdownToggle,
-} from '@/shared/components/ol/ol-dropdown-menu'
 import usePersistedState from '@/shared/hooks/use-persisted-state'
 import { debugConsole } from '@/utils/debugging'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import {
-  canAddSubfolder,
   flattenFolders,
-  folderAndDescendants,
   folderPath,
   moveProblem,
   parentOf,
@@ -66,6 +58,7 @@ import {
   setDraggedFolder,
 } from '../drive/drag-items'
 import { useDriveMoves } from '../drive/use-drive-moves'
+import FolderActions, { type FolderActionsHandle } from '../drive/folder-actions'
 
 // Where a dragged folder would land: inside a folder, or next to one
 type Place = FolderPlace | 'into'
@@ -99,15 +92,7 @@ export default function FolderList() {
     moveTagInView,
     addProjectToTagInView,
   } = useProjectListContext()
-  const {
-    handleSelectTag,
-    openCreateTagModal,
-    handleEditTag,
-    handleDeleteTag,
-    CreateTagModal,
-    EditTagModal,
-    DeleteTagModal,
-  } = useTag()
+  const actions = useRef<FolderActionsHandle>(null)
 
   const [collapsedList, setCollapsedList] = usePersistedState<string[]>(
     'sumitex.dashboard.collapsed-folders',
@@ -131,6 +116,8 @@ export default function FolderList() {
       }),
     [setCollapsedList]
   )
+
+  const unfold = useCallback((id: string) => toggle(id, true), [toggle])
 
   // The open folder is never hidden inside a folded one
   useEffect(() => {
@@ -338,24 +325,23 @@ export default function FolderList() {
           <Folders aria-hidden="true" />
           {isSharedWorkspaceEnabled ? t('your_tags') : t('organize_tags')}
         </span>
+      </li>
+      <li className="sx-folders-new" role="none">
         <button
           type="button"
-          className="sx-folders-add"
-          aria-label={t('new_tag')}
-          title={t('new_tag')}
-          onClick={() => openCreateTagModal(null)}
+          onClick={() => actions.current?.newFolder(null)}
         >
-          <Plus weight="bold" />
+          <Plus weight="bold" aria-hidden="true" />
+          <span>{t('new_tag')}</span>
         </button>
       </li>
       {tags.length === 0 && (
         <li className="sx-folders-hint">
-          No folders yet. Make one with <b>+</b>, then drag projects onto it.
+          No folders yet. Make one, then drag projects onto it.
         </li>
       )}
       {rows.map(({ tag, depth, hasChildren }) => {
         const isCollapsed = collapsed.has(tag._id)
-        const nested = parentOf(tags, tag) !== null
         return (
           <li
             className={classNames(
@@ -369,6 +355,10 @@ export default function FolderList() {
               drop?.id === tag._id ? (drop.problem ?? undefined) : undefined
             }
             {...dropHandlers(tag._id)}
+            onContextMenu={event => {
+              event.preventDefault()
+              actions.current?.openMenu(tag, event.clientX, event.clientY)
+            }}
           >
             {hasChildren ? (
               <button
@@ -390,9 +380,7 @@ export default function FolderList() {
               aria-label={`${tag.name} (${projectsPerTag[tag._id]?.length ?? 0})`}
               // The full path, for names cut short in a narrow sidebar
               title={folderPath(tags, tag._id)}
-              onClick={e =>
-                handleSelectTag(e as unknown as React.MouseEvent, tag._id)
-              }
+              onClick={() => selectTag(tag._id)}
               {...dragFolder(tag._id)}
             >
               {/* Colour-coded: the folder's colour, as a soft duotone */}
@@ -418,61 +406,22 @@ export default function FolderList() {
               <Count n={projectsPerTag[tag._id]?.length ?? 0} />
             </button>
 
-            <OLDropdown align="end" className="tag-menu">
-              <OLDropdownToggle
+            {/* The same menu as in the main area (drive/folder-actions.tsx) */}
+            <div className="tag-menu">
+              <button
+                type="button"
+                className="dropdown-toggle sx-folder-more"
+                aria-haspopup="menu"
                 aria-label={t('open_action_menu', { name: tag.name })}
-                id={`${tag._id}-dropdown-toggle`}
                 data-testid="tag-dropdown-toggle"
+                onClick={event => {
+                  const box = event.currentTarget.getBoundingClientRect()
+                  actions.current?.openMenu(tag, box.left, box.bottom + 4)
+                }}
               >
                 <DotsThreeVertical weight="bold" />
-              </OLDropdownToggle>
-              <OLDropdownMenu className="dropdown-menu-sm-width">
-                <OLDropdownItem
-                  as="li"
-                  className="tag-action"
-                  disabled={!canAddSubfolder(tags, tag._id)}
-                  description={
-                    canAddSubfolder(tags, tag._id)
-                      ? undefined
-                      : `Folders can be at most ${MAX_FOLDER_DEPTH} levels deep`
-                  }
-                  onClick={() => {
-                    toggle(tag._id, true)
-                    openCreateTagModal(tag._id)
-                  }}
-                >
-                  New subfolder
-                </OLDropdownItem>
-                <OLDropdownItem
-                  as="li"
-                  className="tag-action"
-                  onClick={e => handleEditTag(e, tag._id)}
-                >
-                  {t('edit')}
-                </OLDropdownItem>
-                {nested && (
-                  <OLDropdownItem
-                    as="li"
-                    className="tag-action"
-                    onClick={() => runMove(tag._id, null)}
-                  >
-                    Move to top level
-                  </OLDropdownItem>
-                )}
-                <OLDropdownItem
-                  as="li"
-                  className="tag-action"
-                  onClick={e => handleDeleteTag(e, tag._id)}
-                  description={
-                    folderAndDescendants(tags, tag._id).length > 1
-                      ? 'Its folders move up a level'
-                      : undefined
-                  }
-                >
-                  {t('delete')}
-                </OLDropdownItem>
-              </OLDropdownMenu>
-            </OLDropdown>
+              </button>
+            </div>
           </li>
         )
       })}
@@ -497,9 +446,7 @@ export default function FolderList() {
           </button>
         </li>
       )}
-      <CreateTagModal id="create-tag-modal" />
-      <EditTagModal id="edit-tag-modal" />
-      <DeleteTagModal id="delete-tag-modal" />
+      <FolderActions ref={actions} onNewInside={unfold} />
     </>
   )
 }

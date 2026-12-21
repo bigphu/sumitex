@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Tag } from '../../../../../app/src/Features/Tags/types'
+import { SharedTo, Tag } from '../../../../../app/src/Features/Tags/types' // SumiTeX: SharedTo
 import {
   ClonedProject,
   GetProjectsResponseBody,
@@ -28,7 +28,7 @@ import {
 } from '../../../../../types/project/dashboard/api'
 import getMeta from '../../../utils/meta'
 import useAsync from '../../../shared/hooks/use-async'
-import { getProjects } from '../util/api'
+import { getFolders, getProjects } from '../util/api' // SumiTeX: getFolders
 import {
   folderProjectIds,
   homeProjectIds,
@@ -115,7 +115,13 @@ export type ProjectListContextValue = {
   // your own), and taking one off your dashboard
   sharedFolders: Tag[]
   removeSharedFolder: (folderId: string) => void
-  setFolderSharedOut: (folderId: string, shared: boolean) => void
+  setFolderSharedOut: (folderId: string, to: SharedTo | null) => void
+  // SumiTeX: change what is shown of a folder of yours, before the server has
+  patchFolder: (folderId: string, patch: Partial<Tag>) => void
+  // SumiTeX: read the folders and projects again
+  refreshFolders: () => Promise<void>
+  markFolderSeen: (folderId: string) => void // SumiTeX
+  newSharedCount: number // SumiTeX: folders shared with you, not opened yet
   untaggedProjectsCount: number
   projectsPerTag: Record<Tag['_id'], Project[]>
   currentFilterProjectsCount: number
@@ -246,17 +252,43 @@ export function ProjectListProvider({
   )
   // SumiTeX: one of your folders became shared, or stopped being
   const setFolderSharedOut = useCallback(
-    (folderId: string, shared: boolean) => {
+    (folderId: string, to: SharedTo | null) => {
       setTags(tags =>
-        tags.some(tag => tag._id === folderId && Boolean(tag.shared_out) !== shared)
-          ? tags.map(tag =>
-              tag._id === folderId ? { ...tag, shared_out: shared } : tag
-            )
-          : tags
+        tags.map(tag =>
+          tag._id === folderId
+            ? { ...tag, shared_out: Boolean(to), shared_to: to ?? undefined }
+            : tag
+        )
       )
     },
     []
   )
+  const patchFolder = useCallback((folderId: string, patch: Partial<Tag>) => {
+    setTags(tags =>
+      tags.map(tag => (tag._id === folderId ? { ...tag, ...patch } : tag))
+    )
+  }, [])
+  const refreshFolders = useCallback(async () => {
+    const [folders, data] = await Promise.all([
+      getFolders(),
+      getProjects({ by: 'lastUpdated', order: 'desc' }),
+    ])
+    setLoadedProjects(sortProjects(data.projects, sort))
+    setTotalProjectsCount(data.totalSize)
+    setTags(folders.filter(tag => !tag.shared))
+    setSharedFolders(folders.filter(tag => tag.shared))
+  }, [sort])
+  // SumiTeX: a folder shared with you is "New" until you open it
+  const markFolderSeen = useCallback((folderId: string) => {
+    setSharedFolders(folders =>
+      folders.map(tag =>
+        tag._id === folderId && tag.shared
+          ? { ...tag, shared: { ...tag.shared, is_new: false } }
+          : tag
+      )
+    )
+  }, [])
+  const newSharedCount = sharedFolders.filter(tag => tag.shared?.is_new).length
 
   const driveVersion = useDriveVersion() // SumiTeX
 
@@ -298,7 +330,10 @@ export function ProjectListProvider({
 
     if (selectedTagId !== undefined) {
       if (selectedTagId === UNCATEGORIZED_KEY) {
-        const taggedProjectIds = uniq(flatten(tags.map(tag => tag.project_ids)))
+        // SumiTeX: in a folder shared with you counts too
+        const taggedProjectIds = uniq(
+          flatten([...tags, ...sharedFolders].map(tag => tag.project_ids))
+        )
         filteredProjects = filteredProjects.filter(
           project =>
             !project.archived &&
@@ -330,7 +365,9 @@ export function ProjectListProvider({
       // folders: projects that live in a folder are shown in it (a search
       // still finds them all)
       if (filter === 'owned' && !searchText.length) {
-        const inFolders = new Set(tags.flatMap(homeProjectIds))
+        const inFolders = new Set(
+          [...tags, ...sharedFolders].flatMap(homeProjectIds)
+        )
         filteredProjects = filteredProjects.filter(p => !inFolders.has(p.id))
       }
       // and "Shared with you" the top of the folders shared with you
@@ -474,14 +511,16 @@ export function ProjectListProvider({
   )
 
   const untaggedProjectsCount = useMemo(() => {
-    const taggedProjectIds = uniq(flatten(tags.map(tag => tag.project_ids)))
+    const taggedProjectIds = uniq(
+      flatten([...tags, ...sharedFolders].map(tag => tag.project_ids)) // SumiTeX
+    )
     return loadedProjects.filter(
       project =>
         !project.archived &&
         !project.trashed &&
         !taggedProjectIds.includes(project.id)
     ).length
-  }, [tags, loadedProjects])
+  }, [tags, sharedFolders, loadedProjects])
 
   const projectsPerTag = useMemo(() => {
     return tags.reduce<Record<Tag['_id'], Project[]>>((prev, curTag) => {
@@ -513,6 +552,11 @@ export function ProjectListProvider({
         arrayFilter(loadedProjects, filters[name]).length,
       ])
     ) as Record<Filter, number>
+    // What others put in your folders is found there, not under "Shared"
+    const inMine = new Set(tags.flatMap(homeProjectIds))
+    counts.shared = arrayFilter(loadedProjects, filters.shared).filter(
+      project => !(project.source === 'folder' && inMine.has(project.id))
+    ).length
     counts.starred += [...tags, ...sharedFolders].filter(tag =>
       isStarred('folder', tag._id)
     ).length
@@ -556,12 +600,14 @@ export function ProjectListProvider({
   )
 
   const addTag = useCallback((tag: Tag) => {
-    setTags(tags => uniqBy(concat(tags, [tag]), '_id'))
+    // SumiTeX: made in a folder shared with you, it is its owner's
+    const set = tag.shared ? setSharedFolders : setTags
+    set(tags => uniqBy(concat(tags, [tag]), '_id'))
   }, [])
 
   const updateTag = useCallback(
     (tagId: string, newTagName: string, newTagColor?: string) => {
-      setTags(tags => {
+      const rename = (tags: Tag[]) => {
         const newTags = cloneDeep(tags)
         const tag = find(newTags, ['_id', tagId])
         if (tag) {
@@ -569,13 +615,16 @@ export function ProjectListProvider({
           tag.color = newTagColor
         }
         return newTags
-      })
+      }
+      setTags(rename)
+      setSharedFolders(rename) // SumiTeX: one you made in a shared folder
     },
     []
   )
 
   const deleteTag = useCallback(
     (tagId: string | null) => {
+      setSharedFolders(tags => tags.filter(tag => tag._id !== tagId)) // SumiTeX
       setTags(tags => {
         // SumiTeX: the folders inside move up a level, as on the server
         const deleted = tags.find(tag => tag._id === tagId)
@@ -617,7 +666,7 @@ export function ProjectListProvider({
   const addProjectToTagInView = useCallback(
     (tagId: string, projectId: string) => {
       const own = ownsProject(projectId)
-      setTags(tags =>
+      const place = (tags: Tag[]) =>
         tags.map(tag => {
           const ids = tag.project_ids || []
           const shortcuts = tag.shortcut_ids || []
@@ -638,27 +687,27 @@ export function ProjectListProvider({
           }
           return tag
         })
-      )
+      setTags(place)
+      // Only your own go in and out of folders shared with you
+      if (own) setSharedFolders(place)
     },
     [setTags, ownsProject]
   )
 
   const removeProjectFromTagInView = useCallback(
     (tagId: string, projectId: string) => {
-      const own = ownsProject(projectId)
-      setTags(tags =>
-        tags.map(tag => {
-          if (tag._id !== tagId) return tag
-          const shortcuts = tag.shortcut_ids || []
-          // Someone else's project living here stays (only its owner moves it)
-          if (!own && !shortcuts.includes(projectId)) return tag
-          return {
-            ...tag,
-            project_ids: without(tag.project_ids || [], projectId),
-            shortcut_ids: without(shortcuts, projectId),
-          }
-        })
-      )
+      const takeOut = (tags: Tag[]) =>
+        tags.map(tag =>
+          tag._id === tagId
+            ? {
+                ...tag,
+                project_ids: without(tag.project_ids || [], projectId),
+                shortcut_ids: without(tag.shortcut_ids || [], projectId),
+              }
+            : tag
+        )
+      setTags(takeOut)
+      if (ownsProject(projectId)) setSharedFolders(takeOut)
     },
     [setTags, ownsProject]
   )
@@ -752,6 +801,10 @@ export function ProjectListProvider({
       sharedFolders,
       removeSharedFolder,
       setFolderSharedOut,
+      patchFolder,
+      refreshFolders,
+      markFolderSeen,
+      newSharedCount,
       toggleSelectedProject,
       totalProjectsCount,
       untaggedProjectsCount,
@@ -797,6 +850,10 @@ export function ProjectListProvider({
       sharedFolders,
       removeSharedFolder,
       setFolderSharedOut,
+      patchFolder,
+      refreshFolders,
+      markFolderSeen,
+      newSharedCount,
       toggleSelectedProject,
       totalProjectsCount,
       untaggedProjectsCount,

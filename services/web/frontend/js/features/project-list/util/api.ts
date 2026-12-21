@@ -3,7 +3,7 @@ import {
   GetProjectsResponseBody,
   Sort,
 } from '../../../../../types/project/dashboard/api'
-import { deleteJSON, postJSON } from '../../../infrastructure/fetch-json'
+import { deleteJSON, getJSON, postJSON } from '../../../infrastructure/fetch-json'
 
 export function getProjects(sortBy: Sort): Promise<GetProjectsResponseBody> {
   return postJSON('/api/project', { body: { sort: sortBy } })
@@ -14,6 +14,11 @@ export function getProjects(sortBy: Sort): Promise<GetProjectsResponseBody> {
 // your own project in a folder moves it there; someone else's gets a
 // shortcut.
 const FOLDERS = '/sumitex/folders'
+
+// SumiTeX: your folders, then those shared with you
+export function getFolders(): Promise<Tag[]> {
+  return getJSON(FOLDERS)
+}
 
 export function createTag(
   name: string,

@@ -33,6 +33,7 @@ import {
   DownloadSimple,
   FilePdf,
   FolderOpen,
+  FilePlus,
   FolderPlus,
   FolderSimple,
   GridFour,
@@ -44,7 +45,6 @@ import {
   Star,
   Trash,
   X,
-  UserPlus,
 } from '@phosphor-icons/react'
 import {
   useProjectListContext,
@@ -52,10 +52,8 @@ import {
 import type { Project, Sort } from '../../../../../types/project/dashboard/api'
 import SearchForm from '@/features/project-list/components/search-form'
 import LoadMore from '@/features/project-list/components/load-more'
-import NewProjectButton from '@/features/project-list/components/new-project-button'
 import NavigationDropdown from '@/features/project-list/components/dropdown/navigation-dropdown'
 import TrashPageTabs from '@/features/project-list/components/trash/trash-page-tabs'
-import useTag from '@/features/project-list/hooks/use-tag'
 import TrashProjectModal from '@/features/project-list/components/modals/trash-project-modal'
 import ArchiveProjectModal from '@/features/project-list/components/modals/archive-project-modal'
 import LeaveProjectModal from '@/features/project-list/components/modals/leave-project-modal'
@@ -81,7 +79,7 @@ import {
   OLDropdownMenu,
   OLDropdownToggle,
 } from '@/shared/components/ol/ol-dropdown-menu'
-import { canAddSubfolder } from '../folders/folder-tree'
+import { homeProjectIds } from '../folders/folder-tree'
 import {
   driveItems,
   isFolderKey,
@@ -89,26 +87,26 @@ import {
   plural,
   useDriveFolders,
   useOpenFolder,
+  canAddTo,
   isSharedFolder,
+  newAbove,
   type DriveItem,
 } from './drive-model'
 import { isStarred, setStarred, useDriveVersion } from './drive-store'
-import { notify, useNotice } from './drive-notice'
-import ShareDialog from './share-dialog'
-import type { Tag } from '../../../../../app/src/Features/Tags/types'
+import { dismissNotice, notify, useNotice } from './drive-notice'
+import FolderActions, { type FolderActionsHandle } from './folder-actions'
 import { postJSON } from '@/infrastructure/fetch-json'
 import { endItemsDrag, startItemsDrag } from './drag-items'
 import { useDriveMoves } from './use-drive-moves'
 import { useBoxSelect } from './use-box-select'
 import {
   DriveUiContext,
-  NEW_FOLDER_EVENT,
   type DriveLayout,
   type DriveUi,
 } from './drive-ui'
 import { FolderItem, ProjectItem } from './drive-items'
-import DriveHeader from './drive-header'
-import DriveMenu, { type MenuEntry } from './drive-menu'
+import DriveHeader, { DriveHeaderActions } from './drive-header'
+import DriveMenu, { tidy, type MenuEntry } from './drive-menu'
 import MoveDialog, { type MoveMode } from './move-dialog'
 
 const LAYOUT_KEY = 'sumitex.dashboard.layout'
@@ -312,10 +310,8 @@ export default function DriveView() {
   const { t } = useTranslation()
   const location = useLocation()
   const {
-    tags,
     sharedFolders,
-    removeSharedFolder,
-    setFolderSharedOut,
+    markFolderSeen,
     filter,
     selectedTagId,
     selectTag,
@@ -334,28 +330,29 @@ export default function DriveView() {
   useDriveVersion()
   const folders = useDriveFolders()
   const openFolder = useOpenFolder()
-  // A folder shared with you: open and star it, nothing else
   const inShared = isSharedFolder(openFolder)
+  const canAddHere = canAddTo(openFolder)
+  // A folder's menu and dialogs, here and in the heading
+  const actions = useRef<FolderActionsHandle>(null)
   const sharedIds = useMemo(
     () => new Set(sharedFolders.map(tag => tag._id)),
     [sharedFolders]
   )
+  // Opening it: no longer "New" (inside it too, reached by a search)
+  const newFolderId = openFolder && newAbove(sharedFolders, openFolder)
+  useEffect(() => {
+    if (!newFolderId) return
+    markFolderSeen(newFolderId)
+    postJSON(`/sumitex/folders/${newFolderId}/sharing/seen`).catch(
+      debugConsole.error
+    )
+  }, [newFolderId, markFolderSeen])
   const { moveTo, addShortcuts, owns } = useDriveMoves()
-  const {
-    openCreateTagModal,
-    handleEditTag,
-    handleDeleteTag,
-    CreateTagModal,
-    EditTagModal,
-    DeleteTagModal,
-  } = useTag()
-
   const [layout, setLayout] = usePersistedState<DriveLayout>(LAYOUT_KEY, 'grid')
   const [selectedFolderIds, setSelectedFolderIds] = useState(() => new Set<string>())
   const [anchor, setAnchor] = useState<string | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const [menu, setMenu] = useState<MenuState>(null)
-  const [shareFolder, setShareFolder] = useState<Tag | null>(null)
   const [moveDialog, setMoveDialog] = useState<{
     mode: MoveMode
     projects: string[]
@@ -402,22 +399,6 @@ export default function DriveView() {
     setMenu(null)
   }, [filter, selectedTagId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // + New › Folder, in the sidebar
-  const newFolder = useCallback(
-    (parentId?: string | null) => {
-      // Upstream's dialog puts the selected projects in the new folder
-      setSelectedProjectIds(new Set())
-      const here = openFolder && !inShared ? openFolder._id : null
-      openCreateTagModal(parentId === undefined ? here : parentId)
-    },
-    [openCreateTagModal, openFolder, inShared, setSelectedProjectIds]
-  )
-  useEffect(() => {
-    const listener = () => newFolder()
-    window.addEventListener(NEW_FOLDER_EVENT, listener)
-    return () => window.removeEventListener(NEW_FOLDER_EVENT, listener)
-  }, [newFolder])
-
   const focusItem = (key: string) => {
     setFocusKey(key)
     const el = contentRef.current?.querySelector<HTMLElement>(
@@ -463,22 +444,8 @@ export default function DriveView() {
     return { projects, folderIds, ownFolderIds }
   }
 
-  // Take a folder shared with you off your dashboard
-  const leaveShared = async (folderId: string) => {
-    try {
-      await postJSON(`/sumitex/folders/${folderId}/sharing/leave`)
-      removeSharedFolder(folderId)
-      setSelection([])
-      notify('Removed from Shared with you')
-    } catch {
-      notify('Could not remove it. Try again.')
-    }
-  }
-
   const runProject = (next: ProjectActionInput) =>
     setAction({ ...next, n: ++actionCount.current })
-
-  const fakeEvent = { preventDefault() {} } as React.MouseEvent
 
   // Folders, your own projects and shortcuts in the open folder move;
   // anyone else's project can only get a shortcut
@@ -524,7 +491,9 @@ export default function DriveView() {
   const doRename = (keys: string[]) => {
     if (keys.length !== 1) return
     const item = byKey.get(keys[0])
-    if (item?.kind === 'folder' && !sharedIds.has(item.id)) handleEditTag(fakeEvent, item.id)
+    if (item?.kind === 'folder' && (!item.tag.shared || item.tag.shared.made_by_you)) {
+      actions.current?.rename(item.tag)
+    }
     else if (item?.kind === 'project' && item.project.accessLevel === 'owner' && !item.project.trashed) {
       runProject({ type: 'rename', project: item.project })
     }
@@ -535,7 +504,8 @@ export default function DriveView() {
     const live = projects.filter(p => !p.trashed)
     if (live.length) runProject({ type: 'trash', projects: live })
     else if (ownFolderIds.length === 1 && folderIds.length === 1 && !projects.length) {
-      handleDeleteTag(fakeEvent, ownFolderIds[0])
+      const item = byKey.get(keys[0])
+      if (item?.kind === 'folder') actions.current?.remove(item.tag)
     }
   }
 
@@ -576,14 +546,48 @@ export default function DriveView() {
       })
   }
 
+  // What someone else put in your folder: it leaves, and only they can put
+  // it back, so not on one click
+  const takeOutOthers = (projects: Project[]) => {
+    if (!openFolder) return
+    const folder = openFolder
+    const run = () => {
+      removeProjectsFromTag(folder._id, projects.map(p => p.id))
+        .then(() => {
+          for (const project of projects) {
+            removeProjectFromTagInView(folder._id, project.id)
+            // It was on your dashboard through the folder alone
+            if (project.source === 'folder') removeProjectFromView(project)
+          }
+          notify(`Took ${plural(projects.length, 'project')} out of ${folder.name}`)
+        })
+        .catch(error => {
+          debugConsole.error(error)
+          notify('Could not take it out. Reload the page and try again.')
+        })
+    }
+    const one = projects.length === 1
+    notify(
+      `${one ? `“${projects[0].name}” isn’t` : 'These aren’t'} yours. Out of this folder, you and the people in it lose ${one ? 'it' : 'them'}; ${one ? 'its owner keeps it' : 'their owners keep them'}.`,
+      { label: 'Take out', run }
+    )
+  }
+
   // ---------- the menu ----------
 
+  // (a folder's own: folder-actions.tsx)
   const menuEntries = (keys: string[]): MenuEntry[] => {
     if (keys.length === 0) {
-      const canMake = filter === 'owned' || Boolean(openFolder && !inShared)
+      const canMake = filter === 'owned' || canAddHere
       return [
         ...(canMake
-          ? [{ label: 'New folder', icon: <FolderPlus />, onSelect: () => newFolder() }]
+          ? [
+              ...(openFolder
+                ? [{ label: 'New project here…', icon: <FilePlus />, onSelect: () => actions.current?.newProject(openFolder) }]
+                : []),
+              { label: 'New folder…', icon: <FolderPlus />, onSelect: () => actions.current?.newFolder(openFolder?._id ?? null) },
+              'divider' as const,
+            ]
           : []),
         {
           label: layout === 'grid' ? 'Show as a list' : 'Show as a grid',
@@ -610,6 +614,10 @@ export default function DriveView() {
     const shortcutsHere = openFolder
       ? projects.filter(p => openFolder.shortcut_ids?.includes(p.id))
       : []
+    // Living in the open folder: yours, or put there by someone else
+    const living = new Set(openFolder ? homeProjectIds(openFolder) : [])
+    const livingHere =
+      projects.length > 0 && !folderIds.length && projects.every(p => living.has(p.id))
     const allStarred =
       projects.every(p => isStarred('project', p.id)) &&
       folderIds.every(id => isStarred('folder', id))
@@ -632,6 +640,11 @@ export default function DriveView() {
       if (shortcutsHere.length && shortcutsHere.length === projects.length && !folderIds.length) {
         entries.push({ label: shortcutsHere.length === 1 ? 'Remove shortcut' : 'Remove shortcuts', icon: <X />, onSelect: () => removeShortcuts(shortcutsHere) })
       }
+      if (livingHere && !others.length) {
+        entries.push({ label: 'Take out of this folder', icon: <X />, onSelect: () => moveTo(null, { projects: projects.map(p => p.id), folders: [] }) })
+      } else if (livingHere && !inShared && others.length === projects.length) {
+        entries.push({ label: 'Take out of this folder…', icon: <X />, onSelect: () => takeOutOthers(projects) })
+      }
     }
     if (!trashed.length) {
       entries.push({
@@ -642,29 +655,19 @@ export default function DriveView() {
       })
     }
     entries.push('divider')
-    if (single?.kind === 'folder' && sharedIds.has(single.id)) {
-      // Only where it was shared with you (not a folder inside it)
-      if (!single.tag.parent_id) {
-        entries.push({ label: 'Remove from Shared with you', icon: <X />, onSelect: () => leaveShared(single.id) })
-      }
-    } else if (single?.kind === 'folder') {
-      entries.push({ label: 'Share…', icon: <UserPlus />, onSelect: () => setShareFolder(single.tag) })
-      entries.push({ label: 'Rename', icon: <PencilSimple />, keys: 'F2', onSelect: () => doRename(keys) })
-      if (canAddSubfolder(tags, single.id)) {
-        entries.push({ label: 'New folder inside', icon: <FolderPlus />, onSelect: () => newFolder(single.id) })
-      }
-    }
     if (single?.kind === 'project') {
       const p = single.project
       if (p.accessLevel === 'owner' && !p.trashed) {
         entries.push({ label: 'Rename', icon: <PencilSimple />, keys: 'F2', onSelect: () => doRename(keys) })
       }
-      if (!p.trashed && !p.archived) {
+      if (!p.trashed && !p.archived && !p.noDownload) {
         entries.push({ label: 'Make a copy', icon: <Copy />, onSelect: () => runProject({ type: 'copy', project: p }) })
       }
     }
     if (projects.length && !folderIds.length) {
-      entries.push({ label: projects.length === 1 ? 'Download source' : 'Download sources', icon: <DownloadSimple />, onSelect: () => download(projects) })
+      if (!projects.some(p => p.noDownload)) {
+        entries.push({ label: projects.length === 1 ? 'Download source' : 'Download sources', icon: <DownloadSimple />, onSelect: () => download(projects) })
+      }
       if (single?.kind === 'project' && !single.project.trashed) {
         entries.push({ label: 'Download PDF', icon: <FilePdf />, onSelect: () => runProject({ type: 'pdf', project: single.project }) })
       }
@@ -690,18 +693,16 @@ export default function DriveView() {
     if (projects.length > trashed.length && !folderIds.length) {
       entries.push({ label: 'Move to trash', icon: <Trash />, keys: 'Delete', danger: true, onSelect: () => doTrash(keys) })
     }
-    if (single?.kind === 'folder' && !sharedIds.has(single.id)) {
-      entries.push({ label: 'Delete folder', icon: <Trash />, keys: 'Delete', danger: true, onSelect: () => handleDeleteTag(fakeEvent, single.id) })
-    }
-    // No dividers at the ends or twice in a row
-    return entries.filter(
-      (entry, i, all) =>
-        entry !== 'divider' ||
-        (i > 0 && i < all.length - 1 && all[i - 1] !== 'divider')
-    )
+    return tidy(entries)
   }
 
-  const openMenuAt = (x: number, y: number, keys: string[]) => setMenu({ x, y, keys })
+  const openMenuAt = (x: number, y: number, keys: string[]) => {
+    const only = keys.length === 1 ? byKey.get(keys[0]) : undefined
+    if (only?.kind === 'folder') {
+      setMenu(null)
+      actions.current?.openMenu(only.tag, x, y, true)
+    } else setMenu({ x, y, keys })
+  }
 
   const ui: DriveUi = {
     layout,
@@ -776,7 +777,7 @@ export default function DriveView() {
   const handlers = useRef({ setSelection, setAnchor, focusItem, open, doMove, doStar, doRename, doTrash, setLayout, layout, rangeTo, byKey, openMenuAt })
   handlers.current = { setSelection, setAnchor, focusItem, open, doMove, doStar, doRename, doTrash, setLayout, layout, rangeTo, byKey, openMenuAt }
 
-  const busy = Boolean(menu || moveDialog || shareFolder)
+  const busy = Boolean(menu || moveDialog)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (busy || event.defaultPrevented || typing(event.target)) return
@@ -896,8 +897,10 @@ export default function DriveView() {
 
   const emptyText = () => {
     if (query) return `Nothing here matches “${query}”`
-    if (openFolder && inShared) return 'This folder is empty.'
-    if (openFolder) return 'This folder is empty. Drag projects here, or use New.'
+    if (openFolder && !canAddHere) return 'This folder is empty.'
+    if (openFolder) {
+      return `This folder is empty. Drag ${inShared ? 'your ' : ''}projects here, or use New.`
+    }
     switch (filter) {
       case 'starred':
         return 'Nothing starred yet. Star projects and folders (S) to find them here.'
@@ -914,14 +917,12 @@ export default function DriveView() {
     }
   }
 
-  const showNewProjectButton =
-    filter !== 'shared' && filter !== 'archived' && filter !== 'trashed'
-
   return (
     <DriveUiContext.Provider value={ui}>
       <div className="sx-drive">
         <div className="sx-drive-top">
-          <DriveHeader />
+          <DriveHeader actions={actions} />
+          <DriveHeaderActions actions={actions} />
           <div className="d-md-none sx-drive-mobile-nav">
             <NavigationDropdown activePage="projects" />
           </div>
@@ -960,7 +961,7 @@ export default function DriveView() {
                   <Star />
                 </button>
               )}
-              {selectedProjects.length > 0 && selectedFolders.length === 0 && (
+              {selectedProjects.length > 0 && selectedFolders.length === 0 && !selectedProjects.some(p => p.noDownload) && (
                 <button type="button" className="sx-drive-icon-button" aria-label="Download" title="Download source" onClick={() => download(selectedProjects)}>
                   <DownloadSimple />
                 </button>
@@ -1008,11 +1009,6 @@ export default function DriveView() {
                   <GridFour />
                 </button>
               </div>
-              {showNewProjectButton && (
-                <div className="d-md-none">
-                  <NewProjectButton id="new-project-button-projects-table" align="end" />
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -1119,18 +1115,12 @@ export default function DriveView() {
         />
       )}
 
-      {shareFolder && (
-        <ShareDialog
-          folder={shareFolder}
-          onClose={() => setShareFolder(null)}
-          onSharedChange={shared => setFolderSharedOut(shareFolder._id, shared)}
-        />
-      )}
       {moveDialog && (
         <MoveDialog
           mode={moveDialog.mode}
           items={{ projects: moveDialog.projects, folders: moveDialog.folders }}
-          start={openFolder && !inShared ? openFolder._id : null}
+          start={openFolder && canAddHere ? openFolder._id : null}
+          owns={owns}
           onClose={() => setMoveDialog(null)}
           onDone={target => {
             const { mode, projects, folders } = moveDialog
@@ -1199,13 +1189,24 @@ export default function DriveView() {
           />
         </>
       )}
-      <CreateTagModal id="sx-drive-create-folder" />
-      <EditTagModal id="sx-drive-edit-folder" />
-      <DeleteTagModal id="sx-drive-delete-folder" />
+      <FolderActions ref={actions} />
 
       {notice && (
         <div className="sx-drive-notice" role="status" key={notice.id}>
-          {notice.text}
+          <span>{notice.text}</span>
+          {notice.action && (
+            <button
+              type="button"
+              className="sx-drive-notice-action"
+              onClick={() => {
+                const { run } = notice.action!
+                dismissNotice()
+                run()
+              }}
+            >
+              {notice.action.label}
+            </button>
+          )}
         </div>
       )}
     </DriveUiContext.Provider>

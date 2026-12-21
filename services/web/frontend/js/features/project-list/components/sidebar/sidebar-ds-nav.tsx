@@ -12,8 +12,6 @@ import { DsNavOverleafLogo } from '@/shared/components/sidebar/ds-nav-overleaf-l
 import { useProjectListContext } from '@/features/project-list/context/project-list-context'
 import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import { ActivePage } from '../../util/navigation-state'
-import NewProjectButton from '../new-project-button' // SumiTeX
-import { NEW_FOLDER_EVENT } from '@modules/sumitex/frontend/js/drive/drive-ui' // SumiTeX
 
 function SidebarDsNav({
   activePage,
@@ -64,19 +62,6 @@ function SidebarDsNav({
       })}
     >
       {(activePage === 'library' || isTrashActive) && <DsNavOverleafLogo />}
-      {/* SumiTeX: "+ New" first, as in Drive: a folder, a project, an import */}
-      {activePage === 'projects' && (
-        <div className="sx-new-wrapper">
-          <NewProjectButton
-            id="sx-new-button"
-            className="sx-new-dropdown"
-            buttonText="New"
-            onNewFolder={() =>
-              window.dispatchEvent(new CustomEvent(NEW_FOLDER_EVENT))
-            }
-          />
-        </div>
-      )}
       <nav
         className="flex-grow flex-shrink"
         aria-label={t('project_categories_tags')}

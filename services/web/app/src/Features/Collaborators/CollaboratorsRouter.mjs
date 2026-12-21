@@ -53,14 +53,14 @@ export default {
     webRouter.put(
       '/project/:Project_id/users/:user_id',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanShareProject, // SumiTeX
       CollaboratorsController.setCollaboratorInfo
     )
 
     webRouter.delete(
       '/project/:Project_id/users/:user_id',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanShareProject, // SumiTeX
       CollaboratorsController.removeUserFromProject
     )
 
@@ -120,14 +120,14 @@ export default {
         ipOnly: true,
       }),
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanShareProject, // SumiTeX
       CollaboratorsInviteController.inviteToProject
     )
 
     webRouter.get(
       '/project/:Project_id/invites',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanShareProject, // SumiTeX
       CollaboratorsInviteController.getAllInvites
     )
 
@@ -154,7 +154,7 @@ export default {
     webRouter.delete(
       '/project/:Project_id/invite/:invite_id',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanShareProject, // SumiTeX
       CollaboratorsInviteController.revokeInvite
     )
 
@@ -164,7 +164,7 @@ export default {
         params: ['Project_id'],
       }),
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanShareProject, // SumiTeX
       CollaboratorsInviteController.generateNewInvite
     )
 

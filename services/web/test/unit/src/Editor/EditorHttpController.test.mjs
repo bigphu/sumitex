@@ -65,6 +65,7 @@ describe('EditorHttpController', function () {
         getPrivilegeLevelForProjectWithProjectAccess: sinon
           .stub()
           .resolves('owner'),
+        getProjectPermissions: sinon.stub().resolves(['download']),
       },
     }
     const members = ctx.members
@@ -318,7 +319,7 @@ describe('EditorHttpController', function () {
 
       it('should return the project and privilege level', function (ctx) {
         expect(ctx.res.json).toHaveBeenCalledWith({
-          project: ctx.projectView,
+          project: { ...ctx.projectView, sumitexPermissions: ['download'] },
           privilegeLevel: 'owner',
           isRestrictedUser: false,
           isTokenMember: false,
@@ -375,7 +376,7 @@ describe('EditorHttpController', function () {
 
       it('should mark the user as restricted, and hide details of owner', function (ctx) {
         expect(ctx.res.json).toHaveBeenCalledWith({
-          project: ctx.reducedProjectView,
+          project: { ...ctx.reducedProjectView, sumitexPermissions: ['download'] },
           privilegeLevel: 'readOnly',
           isRestrictedUser: true,
           isTokenMember: false,
@@ -465,7 +466,7 @@ describe('EditorHttpController', function () {
 
       it('should mark the user as restricted', function (ctx) {
         expect(ctx.res.json).toHaveBeenCalledWith({
-          project: ctx.reducedProjectView,
+          project: { ...ctx.reducedProjectView, sumitexPermissions: ['download'] },
           privilegeLevel: 'readOnly',
           isRestrictedUser: true,
           isTokenMember: false,
@@ -499,7 +500,7 @@ describe('EditorHttpController', function () {
 
       it('should mark the user as being a token-access member', function (ctx) {
         expect(ctx.res.json).toHaveBeenCalledWith({
-          project: ctx.projectView,
+          project: { ...ctx.projectView, sumitexPermissions: ['download'] },
           privilegeLevel: 'readAndWrite',
           isRestrictedUser: false,
           isTokenMember: true,

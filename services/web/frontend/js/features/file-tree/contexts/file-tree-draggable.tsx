@@ -16,6 +16,7 @@ import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { useFileTreeSelectable } from '../contexts/file-tree-selectable'
 import { isAcceptableFile } from '@/features/file-tree/util/is-acceptable-file'
 import { FileTreeFindResult } from '@/features/ide-react/types/file-tree'
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 const DRAGGABLE_TYPE = 'ENTITY'
 export const FileTreeDraggableProvider: FC<
@@ -52,7 +53,7 @@ export function useDraggable(draggedEntityId: string) {
 
   const { fileTreeData, fileTreeReadOnly } = useFileTreeData()
   const { selectedEntityIds, isRootFolderSelected } = useFileTreeSelectable()
-  const { finishMoving } = useFileTreeActionable()
+  const { finishMoving, canMove } = useFileTreeActionable()
 
   const [isDraggable, setIsDraggable] = useState(true)
 
@@ -74,7 +75,7 @@ export function useDraggable(draggedEntityId: string) {
       }
     },
     canDrag() {
-      return !fileTreeReadOnly && isDraggable
+      return !fileTreeReadOnly && canMove && isDraggable // SumiTeX: canMove
     },
     end(item: DragObject, monitor: DragSourceMonitor<DragObject, DropResult>) {
       if (monitor.didDrop()) {
@@ -97,6 +98,7 @@ export function useDraggable(draggedEntityId: string) {
 
 export function useDroppable(targetEntityId: string) {
   const { setDroppedFiles, startUploadingDocOrFile } = useFileTreeActionable()
+  const { upload } = useProjectPermissions() // SumiTeX
 
   const [{ isOver }, dropRef] = useDrop({
     accept: [DRAGGABLE_TYPE, NativeTypes.FILE],
@@ -104,6 +106,7 @@ export function useDroppable(targetEntityId: string) {
       if (!monitor.isOver({ shallow: true })) {
         return false
       }
+      if (item.type !== DRAGGABLE_TYPE && !upload) return false // SumiTeX
 
       return !(
         item.type === DRAGGABLE_TYPE &&

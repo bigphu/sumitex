@@ -47,7 +47,7 @@ type NewProjectButtonProps = {
   trackingKey?: string
   showAddAffiliationWidget?: boolean
   align?: OLDropdownProps['align']
-  onNewFolder?: () => void // SumiTeX: "+ New" in the sidebar makes folders too
+  onNewFolder?: () => void // SumiTeX: "+ New" makes folders too
 }
 
 function NewProjectButton({
@@ -72,9 +72,12 @@ function NewProjectButton({
   const markdownImportEnabled =
     useFeatureFlag('import-markdown') &&
     getMeta('ol-ExposedSettings').enablePandocConversions
-  const { selectedTagId, tags } = useProjectListContext()
+  const { selectedTagId, tags, sharedFolders } = useProjectListContext()
   const initialTags = selectedTagId
-    ? tags.filter(tag => tag._id === selectedTagId)
+    ? // SumiTeX: or one shared with you that you can add to
+      [...tags, ...sharedFolders.filter(tag => tag.shared?.can_add)].filter(
+        tag => tag._id === selectedTagId
+      )
     : []
   const sendTrackingEvent = useCallback(
     ({

@@ -1,16 +1,22 @@
 /**
  * Folder sharing routes (the rules: share-rules.mjs).
  *
- * The owner of a folder:
+ * The owner of a folder, or someone who may share it. An access is { role }
+ * or { permissions: [...] } (ProjectPermissions.mjs):
  * - GET    /sumitex/folders/:id/sharing                  → sharing
- * - POST   /sumitex/folders/:id/sharing/people           { emails, role }
+ * - POST   /sumitex/folders/:id/sharing/people           { emails, ...access }
  *          → { added, notFound }
- * - POST   /sumitex/folders/:id/sharing/people/:userId   { role } → 204
+ * - POST   /sumitex/folders/:id/sharing/people/:userId   access → 204
  * - DELETE /sumitex/folders/:id/sharing/people/:userId   → 204
- * - POST   /sumitex/folders/:id/sharing/link             { role | null }
+ * - POST   /sumitex/folders/:id/sharing/link             access, or { role: null }
  *          → link | null
+ * - POST   /sumitex/folders/:id/sharing/editors-add      { on } → 204
+ *          (its owner only: may those allowed to add to it do so?)
+ * - POST   /sumitex/folders/:id/sharing/undo/:what      → 204: the person (id)
+ *          or 'link' that you took away in the last hour is back
  * Someone it is shared with:
  * - POST   /sumitex/folders/:id/sharing/leave            → 204
+ * - POST   /sumitex/folders/:id/sharing/seen             → 204 (opened it)
  * Anyone with a folder's link:
  * - GET    /sumitex/shared/:token                        signed in: the folder
  *          joins their dashboard; otherwise a page listing its projects
@@ -79,9 +85,12 @@ export default {
       login,
       RateLimiterMiddleware.rateLimit(shareLimiter),
       handle(async (userId, req, res) => {
-        const { emails, role } = req.body ?? {}
+        const { emails, role, permissions } = req.body ?? {}
         res.json(
-          await ShareManager.addPeople(userId, req.params.folderId, emails, role)
+          await ShareManager.addPeople(userId, req.params.folderId, emails, {
+            role,
+            permissions,
+          })
         )
       })
     )
@@ -90,11 +99,12 @@ export default {
       '/sumitex/folders/:folderId/sharing/people/:userId',
       login,
       handle(async (userId, req, res) => {
-        await ShareManager.setRole(
+        const { role, permissions } = req.body ?? {}
+        await ShareManager.setAccess(
           userId,
           req.params.folderId,
           req.params.userId,
-          req.body?.role
+          { role, permissions }
         )
         res.sendStatus(204)
       })
@@ -114,12 +124,44 @@ export default {
     )
 
     webRouter.post(
+      '/sumitex/folders/:folderId/sharing/undo/:what',
+      login,
+      handle(async (userId, req, res) => {
+        await ShareManager.restoreAccess(
+          userId,
+          req.params.folderId,
+          req.params.what
+        )
+        res.sendStatus(204)
+      })
+    )
+
+    webRouter.post(
       '/sumitex/folders/:folderId/sharing/link',
       login,
       RateLimiterMiddleware.rateLimit(shareLimiter),
       handle(async (userId, req, res) => {
-        const role = req.body?.role ?? null
-        res.json(await ShareManager.setLink(userId, req.params.folderId, role))
+        const { role, permissions } = req.body ?? {}
+        res.json(
+          await ShareManager.setLink(
+            userId,
+            req.params.folderId,
+            role || permissions ? { role, permissions } : null
+          )
+        )
+      })
+    )
+
+    webRouter.post(
+      '/sumitex/folders/:folderId/sharing/editors-add',
+      login,
+      handle(async (userId, req, res) => {
+        await ShareManager.setEditorsAdd(
+          userId,
+          req.params.folderId,
+          req.body?.on === true
+        )
+        res.sendStatus(204)
       })
     )
 
@@ -128,6 +170,15 @@ export default {
       login,
       handle(async (userId, req, res) => {
         await ShareManager.leave(userId, req.params.folderId)
+        res.sendStatus(204)
+      })
+    )
+
+    webRouter.post(
+      '/sumitex/folders/:folderId/sharing/seen',
+      login,
+      handle(async (userId, req, res) => {
+        await ShareManager.markSeen(userId, req.params.folderId)
         res.sendStatus(204)
       })
     )
@@ -173,7 +224,9 @@ export default {
         // Signed in: the folder joins their dashboard, and the project opens
         const userId = SessionManager.getLoggedInUserId(req.session)
         if (userId) {
-          await ShareManager.joinThroughLink(userId, token)
+          if (!(await ShareManager.joinThroughLink(userId, token))) {
+            return gone(res)
+          }
         } else {
           TokenAccessHandler.grantSessionTokenAccess(req, projectId, token)
         }

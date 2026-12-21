@@ -263,7 +263,8 @@ async function _checkAuth(projectId, data, currentUserId) {
   return await AuthorizationManager.promises.canUserReadProject(
     currentUserId,
     project._id,
-    null
+    null,
+    ['download'] // SumiTeX: its file is copied out of that project
   )
 }
 

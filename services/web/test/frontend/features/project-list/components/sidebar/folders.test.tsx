@@ -70,14 +70,14 @@ describe('<TagsList /> as folders', function () {
     global.localStorage.clear()
     window.metaAttributesCache.set('ol-tags', tags)
     window.metaAttributesCache.set('ol-ExposedSettings', { isOverleaf: true })
-    fetchMock.post('/tag', {
+    fetchMock.post('/sumitex/folders', {
       _id: 'week2',
       name: 'Week 2',
       parent_id: 'cs101',
       project_ids: [],
     })
-    fetchMock.post('express:/tag/:tagId/projects', 200)
-    fetchMock.post('express:/tag/:tagId/move', 204)
+    fetchMock.post('express:/sumitex/folders/:tagId/projects', 200)
+    fetchMock.post('express:/sumitex/folders/:tagId/move', 204)
 
     renderWithProjectListContext(<TagsList />)
     await fetchMock.callHistory.flush(true)
@@ -116,7 +116,7 @@ describe('<TagsList /> as folders', function () {
       )
     )
     fireEvent.click(
-      await screen.findByRole('menuitem', { name: 'New subfolder' })
+      await screen.findByRole('menuitem', { name: 'New folder inside…' })
     )
     const modal = screen.getAllByRole('dialog', { hidden: false })[0]
     within(modal).getByText('in Courses › CS101', { exact: false })
@@ -124,9 +124,9 @@ describe('<TagsList /> as folders', function () {
       target: { value: 'Week 2' },
     })
     fireEvent.click(within(modal).getByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(fetchMock.callHistory.called('/tag')).to.be.true)
+    await waitFor(() => expect(fetchMock.callHistory.called('/sumitex/folders')).to.be.true)
     const body = JSON.parse(
-      fetchMock.callHistory.lastCall('/tag')?.options.body as string
+      fetchMock.callHistory.lastCall('/sumitex/folders')?.options.body as string
     )
     expect(body).to.include({ name: 'Week 2', parentId: 'cs101' })
     await screen.findByRole('button', { name: 'Week 2 (0)' })
@@ -139,12 +139,104 @@ describe('<TagsList /> as folders', function () {
         'tag-dropdown-toggle'
       )
     )
-    fireEvent.click(
-      await screen.findByRole('menuitem', { name: 'Move to top level' })
-    )
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+    const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+    // It opens where the folder is: up to CS101's parent, then to the top
+    fireEvent.click(within(modal).getByRole('button', { name: 'Up a level' }))
+    fireEvent.click(within(modal).getByRole('button', { name: 'Up a level' }))
+    within(modal).getByText('Moves to Your projects')
+    fireEvent.click(within(modal).getByRole('button', { name: 'Move' }))
     await waitFor(
-      () => expect(fetchMock.callHistory.called('/tag/week1/move')).to.be.true
+      () => expect(fetchMock.callHistory.called('/sumitex/folders/week1/move')).to.be.true
     )
     await screen.findByRole('button', { name: 'CS101 (1)' })
+  })
+
+  it('makes a folder at the top from the panel', async function () {
+    fireEvent.click(await screen.findByRole('button', { name: 'New folder' }))
+    const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+    within(modal).getByRole('heading', { name: 'New folder' })
+  })
+})
+
+describe('A folder’s menu', function () {
+  const person = { id: 'an', name: 'An Le', role: 'editor' as const }
+  const openMenu = async (name: string) => {
+    const row = await screen.findByRole('button', { name })
+    fireEvent.click(
+      within(row.closest('li') as HTMLElement).getByTestId('tag-dropdown-toggle')
+    )
+    return await screen.findByRole('menu')
+  }
+  const render = async (more: object) => {
+    window.metaAttributesCache.set('ol-tags', [
+      { ...tags[0], ...more },
+      ...tags.slice(1),
+    ])
+    window.metaAttributesCache.set('ol-ExposedSettings', { isOverleaf: true })
+    renderWithProjectListContext(<TagsList />)
+    await waitFor(
+      () => expect(fetchMock.callHistory.called('/api/project')).to.be.true
+    )
+  }
+  const LINK = '/sumitex/folders/courses/sharing/link'
+  const ADD = '/sumitex/folders/courses/sharing/editors-add'
+  const sharing = (link: object | null) => ({
+    folder: { _id: 'courses', name: 'Courses' },
+    people: [],
+    link,
+    above: { people: 0, link: false, folders: [], editorsAdd: true },
+    editorsAdd: true,
+    notShared: [],
+  })
+
+  beforeEach(function () {
+    global.localStorage.clear()
+  })
+  afterEach(function () {
+    fetchMock.removeRoutes().clearHistory()
+  })
+
+  it('turns the link on, and stays open to show it', async function () {
+    fetchMock.post(LINK, { role: 'viewer' })
+    fetchMock.get(
+      '/sumitex/folders/courses/sharing',
+      sharing({ role: 'viewer', path: '/x', url: 'x', people: [] })
+    )
+    await render({})
+    const menu = await openMenu('Courses (2)')
+    const link = within(menu).getByRole('menuitemcheckbox', { name: 'Link sharing' })
+    expect(link.getAttribute('aria-checked')).to.equal('false')
+    // Nobody to add anything yet
+    expect(within(menu).queryByRole('menuitemcheckbox', { name: 'Editors can add' })).to.be.null
+    fireEvent.click(link)
+    await waitFor(() => expect(fetchMock.callHistory.called(LINK)).to.be.true)
+    await waitFor(() => expect(link.getAttribute('aria-checked')).to.equal('true'))
+    within(menu).getByRole('menuitem', { name: 'Copy link' })
+    within(menu).getByRole('menuitemcheckbox', { name: 'Editors can add' })
+  })
+
+  it('doesn’t turn the link off at once when people joined with it', async function () {
+    fetchMock.post(LINK, 'null')
+    await render({
+      shared_out: true,
+      shared_to: { people: [person], link: 'viewer', joined: 1 },
+    })
+    const menu = await openMenu('Courses (2)')
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'Link sharing' }))
+    await waitFor(() => expect(screen.queryByRole('menu')).to.be.null)
+    expect(fetchMock.callHistory.called(LINK)).to.be.false
+  })
+
+  it('keeps editors from adding', async function () {
+    fetchMock.post(ADD, 204)
+    await render({ shared_out: true, shared_to: { people: [person], link: null } })
+    const menu = await openMenu('Courses (2)')
+    const add = within(menu).getByRole('menuitemcheckbox', { name: 'Editors can add' })
+    expect(add.getAttribute('aria-checked')).to.equal('true')
+    fireEvent.click(add)
+    await waitFor(() => expect(fetchMock.callHistory.called(ADD)).to.be.true)
+    expect(fetchMock.callHistory.lastCall(ADD)?.options.body).to.equal('{"on":false}')
+    expect(add.getAttribute('aria-checked')).to.equal('false')
   })
 })
