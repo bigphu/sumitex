@@ -54,3 +54,10 @@ export async function recall(scope, what, by) {
 export async function forgetUndo(scope, what) {
   await (await kept()).deleteOne(key(scope, what))
 }
+
+/** An account was deleted: what it took away, and what it had, stay gone */
+export async function forgetUndoOf(userId) {
+  await (await kept()).deleteMany({
+    $or: [{ by: new ObjectId(String(userId)) }, { what: String(userId) }],
+  })
+}

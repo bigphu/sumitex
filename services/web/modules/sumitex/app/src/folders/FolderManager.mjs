@@ -8,6 +8,7 @@
  * - sumitexFolderItems  { _id, folder_id, project_id, kind: 'home'|'shortcut',
  *                         user_id (who put it there), created_at }
  * - sumitexDeletedFolders  what a deleted folder was, for an hour: "Undo"
+ *                         (a deleted account's: deleted-accounts.mjs)
  *
  * A project has at most one 'home' item (a unique index makes sure), and a
  * folder at most one item per project.
@@ -60,7 +61,7 @@ export { FOLDERS, ITEMS }
 
 export const folders = () => getCollectionInternal(FOLDERS)
 export const items = () => getCollectionInternal(ITEMS)
-const deletedFolders = () => getCollectionInternal(DELETED)
+export const deletedFolders = () => getCollectionInternal(DELETED)
 
 /** An ObjectId from a string, or a 'not_found' error */
 function oid(id) {
@@ -355,7 +356,7 @@ async function removeFolder(folder) {
 }
 
 /** Put documents back, leaving what is there now as it is */
-async function putBack(col, docs) {
+export async function putBack(col, docs) {
   if (!docs.length) return
   try {
     await col.insertMany(docs, { ordered: false })

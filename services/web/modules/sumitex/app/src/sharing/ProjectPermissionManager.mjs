@@ -370,6 +370,11 @@ export async function forget(projectId, userId) {
   })
 }
 
+/** An account was deleted: it is no longer in any project */
+export async function forgetUser(userId) {
+  await (await kept()).deleteMany({ user_id: new ObjectId(String(userId)) })
+}
+
 export default {
   permissionsFor,
   mayShare,
@@ -381,4 +386,5 @@ export default {
   fileAt,
   notDownloadable,
   forget,
+  forgetUser,
 }

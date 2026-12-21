@@ -3,6 +3,7 @@ import GuideRouter from './app/src/GuideRouter.mjs'
 import FolderOrderRouter from './app/src/FolderOrderRouter.mjs'
 import FolderRouter from './app/src/folders/FolderRouter.mjs'
 import FolderManager from './app/src/folders/FolderManager.mjs'
+import DeletedAccounts from './app/src/folders/deleted-accounts.mjs'
 import DriveRouter from './app/src/drive/DriveRouter.mjs'
 import DriveManager from './app/src/drive/DriveManager.mjs'
 import ShareRouter from './app/src/sharing/ShareRouter.mjs'
@@ -22,6 +23,8 @@ import { ensureGuideMember } from './app/src/GuideManager.mjs'
  * - The dashboard's folders, as Google Drive has them (folders/): the
  *   routes, and hooks that give Overleaf's dashboard, editor, copies,
  *   deletions and "leave project" folders in place of tags
+ * - What becomes of an account's folders, and of what was shared with it,
+ *   when it is deleted, restored or purged (folders/deleted-accounts.mjs)
  * - The order of the dashboard's folders (FolderOrderRouter.mjs)
  * - Stars and each user's recent opens for the dashboard (drive/), with
  *   the projectOpened hook from the editor
@@ -122,6 +125,17 @@ const SumitexModule = {
         await FolderManager.forgetShortcutsOf(userId, projectId)
         await ProjectPermissionManager.forget(projectId, userId)
         await DriveManager.forgetUserProject(userId, projectId)
+      },
+      // An account deleted; restored by an admin; or purged, for good
+      // (folders/deleted-accounts.mjs)
+      async deleteUser(userId) {
+        await DeletedAccounts.accountDeleted(userId)
+      },
+      async restoreDeletedUser(userId) {
+        await DeletedAccounts.accountRestored(userId)
+      },
+      async expireDeletedUser(userId) {
+        await DeletedAccounts.accountPurged(userId)
       },
       // Stars and Recent on the dashboard (drive/drive-rules.mjs)
       async projectOpened(userId, projectId) {
