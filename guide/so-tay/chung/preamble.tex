@@ -12,13 +12,15 @@
 \renewcommand{\sfdefault}{qhv}
 \linespread{1.08}
 
-% Ký hiệu của giao diện, gõ thẳng trong bài (✎ ⠿ ⋯ ▶ ⚠ ✓, mũi tên, chữ Hy Lạp)
+% Ký hiệu của giao diện, gõ thẳng trong bài (✎ ⠿ ⋯ ⋮ ▶ ⚠ ✓ ✕, mũi tên, chữ Hy Lạp)
 \usepackage{amssymb}
 \usepackage{pifont}
 \DeclareUnicodeCharacter{270E}{\ding{46}}
 \DeclareUnicodeCharacter{2713}{\ding{51}}
 \DeclareUnicodeCharacter{283F}{\raisebox{-0.2ex}{$\vdots\!\vdots$}}
 \DeclareUnicodeCharacter{22EF}{\ensuremath{\cdots}}
+\DeclareUnicodeCharacter{22EE}{\ensuremath{\vdots}}
+\DeclareUnicodeCharacter{2715}{\ding{53}}
 \DeclareUnicodeCharacter{25B6}{\ensuremath{\blacktriangleright}}
 \DeclareUnicodeCharacter{26A0}{\ensuremath{\blacktriangle}}
 \DeclareUnicodeCharacter{211D}{\ensuremath{\mathbb{R}}}
@@ -39,6 +41,7 @@
 \usepackage[most]{tcolorbox}
 \usepackage{enumitem}
 \usepackage{booktabs}
+\usepackage{needspace}   % \Needspace{6cm}: giữ tiêu đề và bảng ở cùng một trang
 \usepackage{colortbl}
 \usepackage{amsmath}
 \usepackage{fancyvrb}
@@ -104,7 +107,7 @@
 
 % --- Mục lục
 \usepackage[titles]{tocloft}
-\setlength{\cftbeforesecskip}{0.5em}
+\setlength{\cftbeforesecskip}{0.2em}
 \renewcommand{\cftsecfont}{\sffamily\bfseries}
 \renewcommand{\cftsecpagefont}{\sffamily\bfseries\color{sumi}}
 \renewcommand{\cftsecleader}{\hfill}
@@ -112,6 +115,7 @@
 \renewcommand{\cftsubsecpagefont}{\color{chu-mo}}
 \renewcommand{\cftdot}{\textcolor{vien-dam}{.}}
 \setlength{\cftsecnumwidth}{2em}
+\setlength{\cftsubsecnumwidth}{2.7em}
 
 % --- Khung: Mẹo, Lưu ý, Thực hành
 % Cùng một dáng: nền nhạt, vạch màu bên trái, nhãn nhỏ có biểu tượng ở trên.
@@ -164,7 +168,7 @@
 \newcommand{\khunganh}[2]{\tikz\node[draw=vien-dam,line width=0.6pt,
   rounded corners=5pt,inner sep=3pt,fill=white]
   {\includegraphics[width=\dimexpr#1-6.6pt\relax]{#2}};}
-\newcommand{\chuthichanh}[1]{\par\vspace{4pt}{\sffamily\small\color{chu-mo}#1}}
+\newcommand{\chuthichanh}[1]{\par\nobreak\vspace{4pt}{\sffamily\small\color{chu-mo}#1}}
 % \anh[độ rộng]{tên tệp}{chú thích}
 \newcommand{\anh}[3][\linewidth]{%
   \begin{center}

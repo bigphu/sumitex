@@ -184,7 +184,7 @@ SumiTeX can give every user a Vietnamese handbook and a playground to practise i
    ```bash
    cd guide/so-tay && zip -r ../so-tay.zip . && cd ../san-tap && zip -r ../san-tap.zip . && cd ../..
    ```
-2. **Upload them as the admin:** **New project → Upload project**, once with `so-tay.zip` and once with `san-tap.zip`. Rename them "Sổ tay SumiTeX" and "Sân tập SumiTeX (gốc)".
+2. **Upload them as the admin:** **+ New → Existing project (.zip)**, once with `so-tay.zip` and once with `san-tap.zip`. Rename them "Sổ tay SumiTeX" and "Sân tập SumiTeX (gốc)".
 3. **Copy their ids** from the address bar (`/project/<id>`) into `.env`:
    ```
    SUMITEX_GUIDE_PROJECT_ID=<the handbook's id>

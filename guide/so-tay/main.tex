@@ -1,13 +1,13 @@
 % Sổ tay SumiTeX
 %
-% Mỗi phiên bản nằm trong một thư mục riêng: phien-ban/v0.7, phien-ban/v0.8…
+% Mỗi phiên bản nằm trong một thư mục riêng: phien-ban/v0.7.0, phien-ban/v0.11.0…
 % Khi ra phiên bản mới: chép thư mục của phiên bản trước thành thư mục mới,
 % sửa nội dung trong đó, rồi đổi đúng một dòng bên dưới.
 %
 % (Each version lives in its own folder. To publish a new one: copy the
 % previous folder, edit it, then change the one line below.)
 
-\newcommand{\PhienBan}{v0.7}
+\newcommand{\PhienBan}{v0.11.0}
 
 \documentclass[11pt]{article}
 \input{chung/preamble}
@@ -18,10 +18,10 @@
 
 \begin{document}
 \trangbia{Sổ tay SumiTeX}
-  {Hướng dẫn sử dụng từng bước,\\ có sân tập để bạn tự thực hành}
+  {Hướng dẫn sử dụng ứng dụng,\\ đi kèm sân tập để bạn tự thực hành}
   {\PhienBan}
 \thispagestyle{plain}
-\tableofcontents
+{\linespread{1}\selectfont\setlength{\parskip}{3pt}\tableofcontents}
 \newpage
 
 \input{\ThuMuc/noi-dung}
