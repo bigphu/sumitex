@@ -831,7 +831,9 @@ function _formatProjects(projects, userId) {
  * SumiTeX: projects shared through dashboard folders (modules/sumitex,
  * sharing/), unless the user has them another way already
  * @param {FormattedProject[]} formattedProjects
- * @param {{readAndWrite: any[], readOnly: any[]} | undefined} viaFolders
+ * @param {{readAndWrite: any[], review: any[], readOnly: any[], noDownload:
+ *   {member: string[], folder: string[]}} | undefined} viaFolders (and which
+ *   they may not download)
  * @param {string} userId
  */
 function _addFolderSharedProjects(formattedProjects, viaFolders, userId) {
@@ -839,6 +841,7 @@ function _addFolderSharedProjects(formattedProjects, viaFolders, userId) {
   const have = new Set(formattedProjects.map(p => p.id))
   for (const [list, level] of [
     [viaFolders.readAndWrite, 'readAndWrite'],
+    [viaFolders.review, 'review'],
     [viaFolders.readOnly, 'readOnly'],
   ]) {
     for (const project of list) {
@@ -848,6 +851,13 @@ function _addFolderSharedProjects(formattedProjects, viaFolders, userId) {
       formattedProjects.push(
         _formatProjectInfo(project, level, Sources.FOLDER, userId)
       )
+    }
+  }
+  const { member = [], folder = [] } = viaFolders.noDownload ?? {}
+  for (const project of formattedProjects) {
+    const list = project.source === Sources.FOLDER ? folder : member
+    if (project.accessLevel !== 'owner' && list.includes(project.id)) {
+      project.noDownload = true
     }
   }
 }
@@ -972,6 +982,8 @@ async function _injectProjectUsers(projects) {
     trashed: project.trashed,
     accessLevel: project.accessLevel,
     source: project.source,
+    // SumiTeX: they may not take a copy of it
+    ...(project.noDownload ? { noDownload: true } : {}),
     lastUpdated: project.lastUpdated.toISOString(),
     lastUpdatedBy:
       project.lastUpdatedBy == null

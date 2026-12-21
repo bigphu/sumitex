@@ -22,8 +22,14 @@ export default function FolderChips({
   own: boolean
 }) {
   const { t } = useTranslation()
-  const { tags, selectTag, removeProjectFromTagInView, addProjectToTagInView } =
-    useProjectListContext()
+  const {
+    tags: ownTags,
+    sharedFolders,
+    selectTag,
+    removeProjectFromTagInView,
+    addProjectToTagInView,
+  } = useProjectListContext()
+  const tags = [...ownTags, ...sharedFolders]
 
   const inFolders = flattenFolders(tags)
     .map(({ tag }) => tag)

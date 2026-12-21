@@ -9,9 +9,6 @@ import type { DraggedItems } from './drag-items'
 
 export type DriveLayout = 'list' | 'grid'
 
-/** "+ New › New folder" in the sidebar asks the view for its dialog */
-export const NEW_FOLDER_EVENT = 'sumitex:new-folder'
-
 export type DriveUi = {
   layout: DriveLayout
   selected: Set<string>

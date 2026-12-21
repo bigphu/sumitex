@@ -30,6 +30,7 @@ async function newUpdate(
   if (shouldIgnore) {
     return null
   }
+  if (!(await _maySync(userId, project))) return null // SumiTeX
 
   const metadata = await UpdateMerger.promises.mergeUpdate(
     userId,
@@ -75,6 +76,7 @@ async function deleteUpdate(userId, projectId, projectName, path, source) {
   }
 
   const project = activeProjects[0]
+  if (!(await _maySync(userId, project))) return // SumiTeX
   if (path === '/') {
     logger.debug(
       { userId, filePath: path, projectName, projectId: project._id },
@@ -92,6 +94,17 @@ async function getOrCreateProject(userId, projectId, projectName) {
   } else {
     return getOrCreateProjectByName(userId, projectName)
   }
+}
+
+// SumiTeX: Dropbox writes, renames and deletes, so only with all of these
+async function _maySync(userId, project) {
+  const results = await Modules.promises.hooks.fire(
+    'projectSyncAllowed',
+    userId,
+    project._id,
+    'write'
+  )
+  return results?.[0] !== false
 }
 
 async function findProjectByIdWithRWAccess(userId, projectId) {
@@ -178,6 +191,7 @@ async function createFolder(userId, projectId, projectName, path) {
   if (shouldIgnore) {
     return null
   }
+  if (!(await _maySync(userId, project))) return null // SumiTeX
 
   const folder = await UpdateMerger.promises.createFolder(
     project._id,

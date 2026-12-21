@@ -78,7 +78,7 @@ function DefaultPageContentWrapper({ children }: { children: ReactNode }) {
 
 function ProjectListPageContent() {
   useThemedPage()
-  const { totalProjectsCount, isLoading, loadProgress } =
+  const { totalProjectsCount, sharedFolders, isLoading, loadProgress } =
     useProjectListContext()
 
   useEffect(() => {
@@ -95,7 +95,8 @@ function ProjectListPageContent() {
     return loadingComponent
   }
 
-  if (totalProjectsCount === 0) {
+  // SumiTeX: a folder shared with you is reached from the dashboard, even empty
+  if (totalProjectsCount === 0 && sharedFolders.length === 0) {
     return (
       <>
         <DefaultPageContentWrapper>

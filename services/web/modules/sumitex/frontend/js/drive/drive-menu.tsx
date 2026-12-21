@@ -1,8 +1,11 @@
 /**
  * The right-click menu of the Drive-style dashboard (drive-view.tsx fills
- * it): at the pointer, or under the item when opened from the keyboard
- * (Shift+F10, the menu key) or the "⋮" button. Arrow keys move, Enter picks,
- * Escape or a click elsewhere closes it.
+ * it; folder-actions.tsx for a folder): at the pointer, or under the item
+ * when opened from the keyboard (Shift+F10, the menu key) or the "⋮" button.
+ * Arrow keys move, Enter picks, Escape or a click elsewhere closes it.
+ *
+ * An entry with `on` is a switch: picking it leaves the menu open, to see it
+ * change. `beside` puts a small button at the end of an entry's row.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -13,31 +16,47 @@ export type MenuEntry =
       label: string
       icon?: React.ReactNode
       keys?: string
+      hint?: string // a second, smaller line
+      on?: boolean
       onSelect: () => void
+      beside?: { label: string; icon: React.ReactNode; onSelect: () => void }
       danger?: boolean
       disabled?: boolean
     }
   | 'divider'
 
 const MARGIN = 8
+const ITEMS =
+  '[role=menuitem]:not([disabled]), [role=menuitemcheckbox]:not([disabled])'
+
+/** No dividers at the ends or twice in a row */
+export const tidy = (entries: MenuEntry[]) =>
+  entries.filter(
+    (entry, i, all) =>
+      entry !== 'divider' ||
+      (i > 0 && all[i - 1] !== 'divider' && all.slice(i).some(e => e !== 'divider'))
+  )
 
 export default function DriveMenu({
   x,
   y,
   entries,
   label,
+  title,
   onClose,
 }: {
   x: number
   y: number
   entries: MenuEntry[]
   label: string
+  title?: { name: string; detail?: string; icon?: React.ReactNode }
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState({ left: x, top: y })
+  const count = entries.length
 
-  // Kept inside the window
+  // Kept inside the window (a switch can add entries)
   useLayoutEffect(() => {
     const box = ref.current?.getBoundingClientRect()
     if (!box) return
@@ -45,10 +64,21 @@ export default function DriveMenu({
       left: Math.max(MARGIN, Math.min(x, window.innerWidth - box.width - MARGIN)),
       top: Math.max(MARGIN, Math.min(y, window.innerHeight - box.height - MARGIN)),
     })
-  }, [x, y])
+  }, [x, y, count])
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[role=menuitem]:not([disabled])')?.focus()
+    const before = document.activeElement as HTMLElement | null
+    ref.current?.querySelector<HTMLElement>(ITEMS)?.focus()
+    const menu = ref.current
+    return () => {
+      // Back to where the keyboard was, unless something else has it now
+      if (menu?.contains(document.activeElement) || document.activeElement === document.body) {
+        before?.focus?.({ preventScroll: true })
+      }
+    }
+  }, [])
+
+  useEffect(() => {
     const away = (event: Event) => {
       if (!ref.current?.contains(event.target as Node)) onClose()
     }
@@ -57,20 +87,18 @@ export default function DriveMenu({
     document.addEventListener('contextmenu', away, true)
     window.addEventListener('resize', close)
     window.addEventListener('blur', close)
-    document.addEventListener('scroll', close, true)
+    document.addEventListener('scroll', away, true)
     return () => {
       document.removeEventListener('mousedown', away, true)
       document.removeEventListener('contextmenu', away, true)
       window.removeEventListener('resize', close)
       window.removeEventListener('blur', close)
-      document.removeEventListener('scroll', close, true)
+      document.removeEventListener('scroll', away, true)
     }
   }, [onClose])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    const items = Array.from(
-      ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not([disabled])') ?? []
-    )
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])
     const at = items.indexOf(document.activeElement as HTMLElement)
     const go = (index: number) => {
       event.preventDefault()
@@ -97,35 +125,79 @@ export default function DriveMenu({
       onKeyDown={onKeyDown}
       onContextMenu={event => event.preventDefault()}
     >
-      {entries.map((entry, index) =>
-        entry === 'divider' ? (
-          <div key={`d${index}`} className="sx-drive-menu-divider" role="separator" />
-        ) : (
-          <button
-            key={entry.label}
-            type="button"
-            role="menuitem"
-            className={classNames('sx-drive-menu-item', {
-              'sx-drive-menu-danger': entry.danger,
-            })}
-            disabled={entry.disabled}
-            onClick={() => {
-              onClose()
-              entry.onSelect()
-            }}
-          >
-            <span className="sx-drive-menu-icon" aria-hidden="true">
-              {entry.icon}
+      {title && (
+        <div className="sx-drive-menu-title" role="presentation">
+          {title.icon}
+          <span className="sx-drive-menu-title-text">
+            <span className="sx-drive-menu-title-name" translate="no">
+              {title.name}
             </span>
-            <span className="sx-drive-menu-label">{entry.label}</span>
-            {entry.keys && (
-              <kbd className="sx-drive-menu-keys" aria-hidden="true">
-                {entry.keys}
-              </kbd>
+            {title.detail && (
+              <span className="sx-drive-menu-hint">{title.detail}</span>
             )}
-          </button>
-        )
+          </span>
+        </div>
       )}
+      {entries.map((entry, index) => {
+        if (entry === 'divider') {
+          return <div key={`d${index}`} className="sx-drive-menu-divider" role="separator" />
+        }
+        const isSwitch = entry.on !== undefined
+        const { beside } = entry
+        return (
+          <div key={entry.label} className="sx-drive-menu-row" role="none">
+            <button
+              type="button"
+              role={isSwitch ? 'menuitemcheckbox' : 'menuitem'}
+              aria-checked={isSwitch ? entry.on : undefined}
+              aria-label={entry.label}
+              aria-description={entry.hint}
+              className={classNames('sx-drive-menu-item', {
+                'sx-drive-menu-danger': entry.danger,
+              })}
+              disabled={entry.disabled}
+              onClick={() => {
+                if (!isSwitch) onClose()
+                entry.onSelect()
+              }}
+            >
+              <span className="sx-drive-menu-icon" aria-hidden="true">
+                {entry.icon}
+              </span>
+              <span className="sx-drive-menu-label">
+                {entry.label}
+                {entry.hint && <span className="sx-drive-menu-hint">{entry.hint}</span>}
+              </span>
+              {entry.keys && (
+                <kbd className="sx-drive-menu-keys" aria-hidden="true">
+                  {entry.keys}
+                </kbd>
+              )}
+              {isSwitch && (
+                <span
+                  className={classNames('sx-switch', { 'sx-switch-on': entry.on })}
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+            {beside && (
+              <button
+                type="button"
+                role="menuitem"
+                className="sx-drive-menu-beside"
+                aria-label={beside.label}
+                title={beside.label}
+                onClick={() => {
+                  onClose()
+                  beside.onSelect()
+                }}
+              >
+                {beside.icon}
+              </button>
+            )}
+          </div>
+        )
+      })}
     </div>,
     document.body
   )

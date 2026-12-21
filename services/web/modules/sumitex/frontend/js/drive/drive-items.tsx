@@ -25,12 +25,14 @@ import ProjectThumbnail from '../thumbnails/project-thumbnail'
 import FolderChips from '../folders/folder-chips'
 import { folderPath, parentOf } from '../folders/folder-tree'
 import {
+  canAddTo,
   folderItemCount,
   isSharedFolder,
   plural,
   useFolderListOf,
   type DriveItem,
 } from './drive-model'
+import { roleCan } from './access-change'
 import { isStarred, openedAt, useDriveVersion } from './drive-store'
 import { useDriveUi, type DriveUi } from './drive-ui'
 import { useDropTarget } from './use-drive-moves'
@@ -119,10 +121,11 @@ export function FolderItem({ item }: { item: DriveItem & { kind: 'folder' } }) {
   const listOf = useFolderListOf()
   useDriveVersion()
   const { tag } = item
-  // yours, or shared with you (no drops; the owner's name; its own path)
+  // yours, or shared with you (drops only if you can add to it; the owner's
+  // name; its own path)
   const shared = isSharedFolder(tag)
   const tags = listOf(tag)
-  const { over, props: drop } = useDropTarget(tag._id, ui.moveTo, !shared)
+  const { over, props: drop } = useDropTarget(tag._id, ui.moveTo, canAddTo(tag))
   const props = itemProps(ui, item, ui.layout === 'grid' ? 'sx-drive-folder-tile' : 'sx-drive-row')
   const count = plural(folderItemCount(tags, tag), 'item')
   const starred = isStarred('folder', tag._id)
@@ -193,9 +196,15 @@ export function FolderItem({ item }: { item: DriveItem & { kind: 'folder' } }) {
 /** Shared: with you (by someone), or by you with others */
 function FolderSharedMark({ tag }: { tag: Tag }) {
   if (tag.shared) {
+    const isNew = tag.shared.is_new
     const who = tag.shared.owner ? ` by ${tag.shared.owner}` : ''
-    const label = `Shared with you${who} (${tag.shared.role === 'editor' ? 'can edit' : 'can view'})`
-    return <Users className="sx-drive-mark" aria-label={label} alt={label} weight="bold" />
+    const label = `Shared with you${who} (${roleCan(tag.shared.role)})`
+    return (
+      <>
+        <Users className="sx-drive-mark" aria-label={label} alt={label} weight="bold" />
+        {isNew && <span className="sx-new-mark">New</span>}
+      </>
+    )
   }
   if (tag.shared_out) {
     return <Users className="sx-drive-mark" aria-label="Shared" alt="Shared" />

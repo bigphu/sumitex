@@ -14,12 +14,14 @@ import { usePermissionsContext } from '@/features/ide-react/context/permissions-
 import { ToolbarButton } from './toolbar-button'
 import { useEditorContext } from '@/shared/context/editor-context'
 import { isSplitTestEnabled } from '@/utils/splitTestUtils'
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 export const InsertFigureDropdown = memo(function InsertFigureDropdown() {
   const { t } = useTranslation()
   const view = useCodeMirrorViewContext()
   const { writefullInstance } = useEditorContext()
-  const { write } = usePermissionsContext()
+  const { upload } = useProjectPermissions() // SumiTeX
+  const write = usePermissionsContext().write && upload
 
   const openFigureModal = useCallback(
     (source: FigureModalSource, sourceName: string) => {

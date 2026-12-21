@@ -8,8 +8,12 @@
  *   the open folder moves that shortcut; to the top, removes it.
  * - A folder moves with everything in it (not into itself, at most five
  *   deep).
+ * - Your projects can go in a folder shared with you, if you can add to it;
+ *   they stay yours. Folders, and others' projects, can't.
+ * - What moves is shared with whoever its new folder is shared with, and no
+ *   longer with the old one's: the message says who, and offers Undo.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useProjectListContext } from '@/features/project-list/context/project-list-context'
 import {
   addProjectsToTag,
@@ -21,6 +25,7 @@ import { homeOf, moveProblem, parentOf } from '../folders/folder-tree'
 import { notify } from './drive-notice'
 import { useOpenFolder, plural } from './drive-model'
 import { carriesItems, droppedItems, type DraggedItems } from './drag-items'
+import { accessChange, describeAccess } from './access-change'
 
 const failed = (what: string) => (error: unknown) => {
   debugConsole.error(error)
@@ -29,13 +34,16 @@ const failed = (what: string) => (error: unknown) => {
 
 export function useDriveMoves() {
   const {
-    tags,
+    tags: own,
+    sharedFolders,
     visibleProjects,
     addProjectToTagInView,
     removeProjectFromTagInView,
     moveTagInView,
   } = useProjectListContext()
   const openFolder = useOpenFolder()
+  // Your folders, and those shared with you: a project of yours lives in one
+  const tags = useMemo(() => [...own, ...sharedFolders], [own, sharedFolders])
 
   // A project not on the page counts as yours, as the list does
   const owns = useCallback(
@@ -55,11 +63,29 @@ export function useDriveMoves() {
     (target: string | null, { projects, folders }: DraggedItems) => {
       let moved = 0
       const problems = new Set<string>()
+      // The requests under way, and how to take each move back
+      const requests: Promise<unknown>[] = []
+      const undo: (() => Promise<unknown>)[] = []
+      const movedItems: DraggedItems = { projects: [], folders: [] }
+      const send = (request: Promise<unknown>, onFail: (error: unknown) => void) => {
+        requests.push(request.catch(onFail))
+      }
+      const putBack = (folderId: string, ids: string[]) => {
+        for (const id of ids) addProjectToTagInView(folderId, id)
+        return addProjectsToTag(folderId, ids)
+      }
+      const takeOut = (folderId: string, ids: string[]) => {
+        for (const id of ids) removeProjectFromTagInView(folderId, id)
+        return removeProjectsFromTag(folderId, ids)
+      }
 
+      const here = tags.find(tag => tag._id === target)
       for (const id of folders) {
         const tag = tags.find(tag => tag._id === id)
-        if (!tag) continue
-        const problem = moveProblem(tags, id, target)
+        if (!tag || tag.shared) continue
+        const problem = here?.shared
+          ? 'A folder can’t go in one shared with you'
+          : moveProblem(tags, id, target)
         if (problem) {
           if (problem !== 'It is already there') problems.add(problem)
           continue
@@ -67,31 +93,47 @@ export function useDriveMoves() {
         const before = parentOf(tags, tag)
         moveTagInView(id, target)
         moved++
-        moveTag(id, target).catch(error => {
+        movedItems.folders.push(id)
+        send(moveTag(id, target), error => {
           moveTagInView(id, before)
           failed('move the folder')(error)
+        })
+        undo.push(() => {
+          moveTagInView(id, before)
+          return moveTag(id, before)
         })
       }
 
       const source = openFolder?._id
       if (target) {
-        const here = tags.find(tag => tag._id === target)
         const ids = projects.filter(
-          id => !(here?.project_ids ?? []).includes(id)
+          id =>
+            !(here?.project_ids ?? []).includes(id) &&
+            (!here?.shared || owns(id))
         )
-        for (const id of ids) addProjectToTagInView(target, id)
+        if (here?.shared && projects.some(id => !owns(id))) {
+          problems.add('Only your own projects can go in a folder shared with you')
+        }
         if (ids.length) {
-          addProjectsToTag(target, ids).catch(failed('move the projects'))
+          send(putBack(target, ids), failed('move the projects'))
+          // Your own go back where they lived; new shortcuts go
+          const homes = new Map<string | null, string[]>()
+          for (const id of ids) {
+            const home = owns(id) ? (homeOf(tags, id)?._id ?? null) : null
+            homes.set(home, [...(homes.get(home) ?? []), id])
+          }
+          for (const [home, back] of homes) {
+            undo.push(() => (home ? putBack(home, back) : takeOut(target, back)))
+          }
+          movedItems.projects.push(...ids)
         }
         // Someone else's project shown here by a shortcut: the shortcut moves
         const leaving = ids.filter(
           id => !owns(id) && source && source !== target && isShortcutIn(source, id)
         )
-        for (const id of leaving) removeProjectFromTagInView(source!, id)
         if (source && leaving.length) {
-          removeProjectsFromTag(source, leaving).catch(
-            failed('remove the shortcuts')
-          )
+          send(takeOut(source, leaving), failed('remove the shortcuts'))
+          undo.push(() => putBack(source, leaving))
         }
         moved += ids.length
       } else {
@@ -103,10 +145,14 @@ export function useDriveMoves() {
               ? source
               : undefined
           if (from) byFolder.set(from, [...(byFolder.get(from) ?? []), id])
+          else if (!owns(id) && source && here === undefined) {
+            problems.add('That project is someone else’s, and lives in this folder')
+          }
         }
         for (const [from, ids] of byFolder) {
-          for (const id of ids) removeProjectFromTagInView(from, id)
-          removeProjectsFromTag(from, ids).catch(failed('move the projects'))
+          send(takeOut(from, ids), failed('move the projects'))
+          undo.push(() => putBack(from, ids))
+          movedItems.projects.push(...ids)
           moved += ids.length
         }
       }
@@ -114,8 +160,24 @@ export function useDriveMoves() {
       const where = target
         ? (tags.find(tag => tag._id === target)?.name ?? 'the folder')
         : 'Your projects'
-      if (moved) notify(`Moved ${plural(moved, 'item')} to ${where}`)
-      else if (problems.size) notify([...problems].join('. '))
+      if (moved) {
+        const change = accessChange(tags, movedItems, target, owns)
+        notify(
+          `Moved ${plural(moved, 'item')} to ${where}.` +
+            (change ? ` ${describeAccess(change, true)}` : ''),
+          {
+            label: 'Undo',
+            run: async () => {
+              // Not before the moves themselves have reached the server
+              await Promise.all(requests)
+              const done = await Promise.allSettled(undo.map(step => step()))
+              const error = done.find(result => result.status === 'rejected')
+              if (error) failed('undo the move')(error.reason)
+              else notify(`Moved ${plural(moved, 'item')} back`)
+            },
+          }
+        )
+      } else if (problems.size) notify([...problems].join('. '))
       else notify(`Already in ${where}`)
     },
     [

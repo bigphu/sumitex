@@ -1,4 +1,4 @@
-import ShareProjectModal from '@/features/share-project-modal/components/share-project-modal'
+import ShareProjectModal from '@modules/sumitex/frontend/js/sharing/project-share-popup' // SumiTeX
 import OLButton from '@/shared/components/ol/ol-button'
 import OLBadge from '@/shared/components/ol/ol-badge'
 import MaterialIcon from '@/shared/components/material-icon'
@@ -67,7 +67,6 @@ export default function ShareProjectButton() {
       </div>
       <ShareProjectModal
         show={showShareModal}
-        handleOpen={handleOpenShareModal}
         handleHide={handleHideShareModal}
       />
     </>

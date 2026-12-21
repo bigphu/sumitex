@@ -68,6 +68,7 @@ export default {
         AsyncLocalStorage.middleware,
         AuthorizationMiddleware.ensureUserCanWriteProjectContent,
         ProjectUploadController.multerMiddleware,
+        AuthorizationMiddleware.ensureUserCanPutFile, // SumiTeX
         ProjectUploadController.uploadFile,
         multerErrorHandler
       )
@@ -79,6 +80,7 @@ export default {
         AsyncLocalStorage.middleware,
         AuthorizationMiddleware.ensureUserCanWriteProjectContent,
         ProjectUploadController.multerMiddleware,
+        AuthorizationMiddleware.ensureUserCanPutFile, // SumiTeX
         ProjectUploadController.uploadFile,
         multerErrorHandler
       )

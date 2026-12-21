@@ -50,6 +50,7 @@ export type ProjectApi = {
   archived: boolean
   trashed: boolean
   accessLevel: ProjectAccessLevel
+  noDownload?: boolean // SumiTeX: they may not take a copy of it
   source: Source
 }
 

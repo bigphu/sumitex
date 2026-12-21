@@ -4,7 +4,6 @@ import { useFileTreeActionable } from '@/features/file-tree/contexts/file-tree-a
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import React from 'react'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
-import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import FileTreeActionButton from './file-tree-action-button'
 import { useRailContext } from '../../ide-react/context/rail-context'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
@@ -16,7 +15,6 @@ export default function FileTreeActionButtons({
 }) {
   const { t } = useTranslation()
   const { fileTreeReadOnly } = useFileTreeData()
-  const { write } = usePermissionsContext()
   const { handlePaneCollapse } = useRailContext()
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
 
@@ -30,7 +28,7 @@ export default function FileTreeActionButtons({
   } = useFileTreeActionable()
 
   useCommandProvider(() => {
-    if (!canCreate || fileTreeReadOnly || !write) return
+    if (!canCreate || fileTreeReadOnly) return // (SumiTeX: write is in it)
     return [
       {
         label: t('new_file'),
@@ -64,7 +62,6 @@ export default function FileTreeActionButtons({
     t,
     startCreatingFolder,
     startUploadingDocOrFile,
-    write,
     isDisabledDueToNetworkStall,
   ])
 

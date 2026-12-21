@@ -135,15 +135,26 @@ async function _buildJoinProjectView(projectId, userId, token) {
     accessRequestData.myAccessRequest =
       projectAccess.getAccessRequestForUser(userId)
   }
+  const view = ProjectEditorHandler.buildProjectModelView(
+    project,
+    ownerMember,
+    members,
+    invites,
+    isRestrictedUser,
+    accessRequestData
+  )
   return {
-    project: ProjectEditorHandler.buildProjectModelView(
-      project,
-      ownerMember,
-      members,
-      invites,
-      isRestrictedUser,
-      accessRequestData
-    ),
+    project: {
+      ...view,
+      // SumiTeX: what they may do in it, for the editor to show
+      sumitexPermissions:
+        await AuthorizationManager.promises.getProjectPermissions(
+          userId,
+          projectId,
+          token,
+          privilegeLevel
+        ),
+    },
     privilegeLevel,
     isTokenMember,
     isInvitedMember,

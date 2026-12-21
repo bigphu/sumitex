@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
 import useAsync from '../../../../shared/hooks/use-async'
@@ -42,7 +42,11 @@ export default function CreateTagModal({
   disableCustomColor,
   parentId = null,
 }: CreateTagModalProps) {
-  const { tags } = useProjectListContext()
+  const { tags: ownTags, sharedFolders } = useProjectListContext()
+  const tags = useMemo(
+    () => [...ownTags, ...sharedFolders], // SumiTeX: also inside a shared one
+    [ownTags, sharedFolders]
+  )
   const { selectedColor } = useSelectColor()
   const { t } = useTranslation()
   const { isLoading, isError, runAsync, status } = useAsync<Tag>()

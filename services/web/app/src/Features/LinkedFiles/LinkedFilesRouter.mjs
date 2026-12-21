@@ -24,6 +24,7 @@ export default {
       RateLimiterMiddleware.rateLimit(rateLimiters.createLinkedFile, {
         params: ['project_id'],
       }),
+      AuthorizationMiddleware.ensureUserCanPutFile, // SumiTeX
       LinkedFilesController.createLinkedFile
     )
 

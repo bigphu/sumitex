@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import getMeta from '@/utils/meta'
 import MaterialIcon from '@/shared/components/material-icon'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 export const FigureModalSourcePicker: FC = () => {
   const { t } = useTranslation()
@@ -16,7 +17,8 @@ export const FigureModalSourcePicker: FC = () => {
     hasLinkUrlFeature,
   } = getMeta('ol-ExposedSettings')
 
-  const { write } = usePermissionsContext()
+  const { upload } = useProjectPermissions() // SumiTeX
+  const write = usePermissionsContext().write && upload
 
   return (
     <div className="figure-modal-source-button-grid">

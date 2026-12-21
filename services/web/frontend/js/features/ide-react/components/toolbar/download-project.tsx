@@ -7,9 +7,11 @@ import { useProjectContext } from '@/shared/context/project-context'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
+import { useProjectPermissions } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 export const DownloadProjectZip = () => {
   const { t } = useTranslation()
+  const { download } = useProjectPermissions() // SumiTeX
   const { projectId } = useProjectContext()
   const sendDownloadEvent = useCallback(() => {
     sendMB('download-zip-button-click', {
@@ -20,15 +22,20 @@ export const DownloadProjectZip = () => {
   }, [projectId])
 
   useCommandProvider(
-    () => [
-      {
-        id: 'download-as-source-zip',
-        href: `/project/${projectId}/download/zip`,
-        label: t('download_as_source_zip'),
-      },
-    ],
-    [t, projectId]
+    () =>
+      download // SumiTeX
+        ? [
+            {
+              id: 'download-as-source-zip',
+              href: `/project/${projectId}/download/zip`,
+              label: t('download_as_source_zip'),
+            },
+          ]
+        : [],
+    [t, projectId, download]
   )
+
+  if (!download) return null // SumiTeX
 
   return (
     <DropdownMenuItem

@@ -13,9 +13,10 @@
  * - Anyone can also put a *shortcut* to a project in a folder they can add
  *   to (kind 'shortcut'): a pointer that shows the project there too. This
  *   is how a project someone else owns goes into your folders.
- * - Access to projects is unchanged by folders for now. Sharing a folder
- *   (grants inherited down the tree) builds on this model: `canAddTo` and
- *   `folderRole` are where it plugs in.
+ * - Sharing a folder gives access to the projects living in it, and lets
+ *   its editors add their own (sharing/share-rules.mjs). A project they add
+ *   stays theirs; a folder they make in it belongs to the owner of the
+ *   folder it is in, so a tree has one owner.
  *
  * What replaced what
  * - Overleaf's tags were personal labels: one user, any number per project.
@@ -133,15 +134,15 @@ export function checkParent(folders, id, parentId) {
 }
 
 /**
- * The role a user has on a folder. Only the owner has one until folders can
- * be shared; then grants on the folder and the folders above it count too.
+ * Is the user the folder's owner? (What people it is shared with may do:
+ * sharing/share-rules.mjs, mayAdd.)
  * @returns {'owner'|null}
  */
 export function folderRole(userId, folder) {
   return folder && str(folder.owner_id) === str(userId) ? 'owner' : null
 }
 
-/** Can the user add projects and folders to this folder? */
+/** Is the folder the user's own, to change as they like? */
 export function canAddTo(userId, folder) {
   return folderRole(userId, folder) !== null
 }
@@ -152,28 +153,46 @@ export function canAddTo(userId, folder) {
  * - anyone else adds a shortcut ('shortcut')
  * - nothing, if it is there already ('none')
  *
- * @param {{userId: any, ownerId: any, folderId: any, homeId: any,
- *   shortcutHere: boolean}} p
+ * @param {{userId: any, ownerId: any, folderOwnerId: any, folderId: any,
+ *   homeId: any, shortcutHere: boolean}} p
  * @returns {'home'|'shortcut'|'none'}
  */
-export function placement({ userId, ownerId, folderId, homeId, shortcutHere }) {
+export function placement({
+  userId,
+  ownerId,
+  folderOwnerId,
+  folderId,
+  homeId,
+  shortcutHere,
+}) {
   if (str(ownerId) === str(userId)) {
     return str(homeId) === str(folderId) ? 'none' : 'home'
   }
+  // In a folder shared with them, people add only their own projects
+  if (str(folderOwnerId) !== str(userId)) return 'none'
   if (str(homeId) === str(folderId) || shortcutHere) return 'none'
   return 'shortcut'
 }
 
 /**
  * What taking a project out of a folder does:
- * - its home folder: only the owner can, and it goes to "not in a folder"
- * - a shortcut there: removed
+ * - its home folder: the project's owner can, or the folder's owner (someone
+ *   added theirs to a shared folder); it goes to "not in a folder"
+ * - a shortcut there: removed, by the folder's owner
  * @returns {'unhome'|'unshortcut'|'none'|'forbidden'}
  */
-export function removal({ userId, ownerId, folderId, homeId, shortcutHere }) {
-  if (shortcutHere) return 'unshortcut'
+export function removal({
+  userId,
+  ownerId,
+  folderOwnerId,
+  folderId,
+  homeId,
+  shortcutHere,
+}) {
+  const ownsFolder = str(folderOwnerId) === str(userId)
+  if (shortcutHere) return ownsFolder ? 'unshortcut' : 'forbidden'
   if (str(homeId) === str(folderId)) {
-    return str(ownerId) === str(userId) ? 'unhome' : 'forbidden'
+    return ownsFolder || str(ownerId) === str(userId) ? 'unhome' : 'forbidden'
   }
   return 'none'
 }
@@ -210,6 +229,8 @@ export function dashboardView(folders, items) {
       ...(folder.updated_at ? { updated_at: new Date(folder.updated_at).toISOString() } : {}),
       project_ids: [...new Set([...homes, ...shortcuts])],
       shortcut_ids: [...new Set(shortcuts)],
+      // Its owner keeps the people it is shared with from adding to it
+      ...(folder.editors_add === false ? { editors_add: false } : {}),
     }
   })
 }
@@ -319,4 +340,74 @@ export function planMigration({
     }
   }
   return { folders, items, skipped }
+}
+
+/** A folder copied or downloaded holds at most this many projects */
+export const MAX_PROJECTS_AT_ONCE = 50
+
+/** The name of a folder's copy: "Teaching (Copy)", within the length allowed */
+export function copyName(name) {
+  const suffix = ' (Copy)'
+  return (
+    String(name).slice(0, MAX_FOLDER_NAME_LENGTH - suffix.length).trimEnd() +
+    suffix
+  )
+}
+
+/** A name as a folder in a zip, for Windows too */
+export function safeFileName(name) {
+  const clean = String(name ?? '')
+    .replace(/[\u0000-\u001f\\/:*?"<>|]/g, '_')
+    .replace(/[. ]+$/, '')
+    .trim()
+  return clean || 'Untitled'
+}
+
+/**
+ * Where everything in a folder goes in its zip: a real folder for each
+ * folder and project, "Teaching/Week 1/Lab report". Two of the same name in
+ * one place get " (2)", also when only capitals differ (Windows).
+ *
+ * @param {{_id: any, name: string, parent_id?: any}[]} folders the folder
+ *   itself and every folder inside it
+ * @param {any} rootId
+ * @param {{folder_id: any, _id: any, name: string}[]} projects
+ * @returns {{folders: string[], projects: {id: string, path: string}[]}}
+ */
+export function zipPaths(folders, rootId, projects) {
+  const taken = new Set()
+  const place = (parent, name) => {
+    const base = safeFileName(name)
+    for (let n = 1; ; n++) {
+      const path = `${parent}${n === 1 ? base : `${base} (${n})`}`
+      if (!taken.has(path.toLowerCase())) {
+        taken.add(path.toLowerCase())
+        return path
+      }
+    }
+  }
+  const result = { folders: [], projects: [] }
+  const seen = new Set()
+  const walk = (folder, parent) => {
+    const id = str(folder._id)
+    if (seen.has(id)) return
+    seen.add(id)
+    const path = place(parent, folder.name)
+    result.folders.push(path)
+    for (const child of folders) {
+      if (str(child.parent_id) === id && id !== str(child._id)) {
+        walk(child, `${path}/`)
+      }
+    }
+    for (const project of projects) {
+      if (str(project.folder_id) !== id) continue
+      result.projects.push({
+        id: str(project._id),
+        path: place(`${path}/`, project.name),
+      })
+    }
+  }
+  const root = folders.find(folder => str(folder._id) === str(rootId))
+  if (root) walk(root, '')
+  return result
 }

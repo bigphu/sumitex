@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { useProjectListContext } from '../context/project-list-context'
 import { Tag } from '../../../../../app/src/Features/Tags/types'
 import CreateTagModal from '../components/modals/create-tag-modal'
@@ -8,9 +8,11 @@ import { ManageTagModal } from '../components/modals/manage-tag-modal'
 import { find } from 'lodash'
 import { addProjectsToTag } from '../util/api'
 
-function useTag() {
+// SumiTeX: onDeleted, for "Undo"
+function useTag(onDeleted?: (tag: Tag) => void) {
   const {
-    tags,
+    tags: ownTags,
+    sharedFolders, // SumiTeX: those you made in a folder shared with you
     selectTag,
     addTag,
     updateTag,
@@ -18,6 +20,10 @@ function useTag() {
     selectedProjects,
     addProjectToTagInView,
   } = useProjectListContext()
+  const tags = useMemo(
+    () => [...ownTags, ...sharedFolders],
+    [ownTags, sharedFolders]
+  )
   const [creatingTag, setCreatingTag] = useState<boolean>(false)
   // SumiTeX: the folder a new one goes in (null: the top)
   const [newTagParent, setNewTagParent] = useState<string | null>(null)
@@ -87,10 +93,12 @@ function useTag() {
 
   const onDelete = useCallback(
     (tagId: string) => {
+      const deleted = find(tags, ['_id', tagId]) // SumiTeX
       deleteTag(tagId)
       setDeletingTag(undefined)
+      if (deleted) onDeleted?.(deleted) // SumiTeX
     },
-    [deleteTag, setDeletingTag]
+    [tags, onDeleted, deleteTag, setDeletingTag]
   )
 
   const handleManageTag = useCallback(

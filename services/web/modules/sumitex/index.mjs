@@ -7,6 +7,8 @@ import DriveRouter from './app/src/drive/DriveRouter.mjs'
 import DriveManager from './app/src/drive/DriveManager.mjs'
 import ShareRouter from './app/src/sharing/ShareRouter.mjs'
 import ShareManager from './app/src/sharing/ShareManager.mjs'
+import ProjectPermissionManager from './app/src/sharing/ProjectPermissionManager.mjs'
+import ProjectPermissionRouter from './app/src/sharing/ProjectPermissionRouter.mjs'
 import ThumbnailRouter, { deleteThumbnail } from './app/src/ThumbnailRouter.mjs'
 import { ensureGuideMember } from './app/src/GuideManager.mjs'
 
@@ -27,6 +29,9 @@ import { ensureGuideMember } from './app/src/GuideManager.mjs'
  *   link, the access passed down to everything inside; the
  *   folderPrivilegeLevel hook from AuthorizationManager, and the shared
  *   folders and projects on the dashboard
+ * - Single permissions for a person, in a folder or a project (sharing/,
+ *   and ProjectPermissions.mjs in Overleaf's Authorization, whose guards
+ *   ask the hooks here)
  * - Project thumbnails for the dashboard (ThumbnailRouter.mjs), removed when
  *   a project is deleted for good (the projectExpired hook)
  *
@@ -43,6 +48,7 @@ const SumitexModule = {
       FolderRouter.apply(webRouter)
       DriveRouter.apply(webRouter)
       ShareRouter.apply(webRouter)
+      ProjectPermissionRouter.apply(webRouter)
       ThumbnailRouter.apply(webRouter)
     },
   },
@@ -55,6 +61,7 @@ const SumitexModule = {
       // A project deleted for good: its dashboard thumbnail goes with it
       async projectExpired(projectId) {
         await deleteThumbnail(projectId)
+        await ProjectPermissionManager.forget(projectId)
       },
       // Folders in place of Overleaf's tags (folders/folder-rules.mjs)
       async getDashboardFolders(userId) {
@@ -70,10 +77,35 @@ const SumitexModule = {
         return await ShareManager.privilegeThroughFolders(userId, projectId, token)
       },
       async getFolderSharedProjects(userId, fields) {
-        return await ShareManager.projectsSharedWith(userId, fields)
+        const { permissions, ...found } = await ShareManager.projectsSharedWith(
+          userId,
+          fields
+        )
+        const noDownload = await ProjectPermissionManager.notDownloadable(
+          userId,
+          permissions
+        )
+        return { ...found, noDownload }
+      },
+      // Single permissions (sharing/ProjectPermissionManager.mjs)
+      async projectPermissions(userId, projectId, token, level) {
+        return await ProjectPermissionManager.permissionsFor(userId, projectId, token, level)
+      },
+      async mayShareProject(userId, projectId, change) {
+        return await ProjectPermissionManager.mayShare(userId, projectId, change)
+      },
+      async projectFileAt(projectId, place) {
+        return await ProjectPermissionManager.fileAt(projectId, place)
+      },
+      async projectSyncAllowed(userId, projectId, way) {
+        return await ProjectPermissionManager.maySync(userId, projectId, way)
+      },
+      async projectRoleSet(projectId, userId) {
+        await ProjectPermissionManager.forget(projectId, userId)
       },
       async projectOwnershipTransferred(projectId, previousOwnerId, newOwnerId) {
         await FolderManager.ownerChanged(projectId, previousOwnerId, newOwnerId)
+        await ProjectPermissionManager.forget(projectId, newOwnerId)
       },
       async getProjectFolders(userId, projectId) {
         return await FolderManager.foldersForProject(userId, projectId)
@@ -88,6 +120,7 @@ const SumitexModule = {
       },
       async userLeftProject(userId, projectId) {
         await FolderManager.forgetShortcutsOf(userId, projectId)
+        await ProjectPermissionManager.forget(projectId, userId)
         await DriveManager.forgetUserProject(userId, projectId)
       },
       // Stars and Recent on the dashboard (drive/drive-rules.mjs)

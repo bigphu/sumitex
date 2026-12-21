@@ -1,4 +1,6 @@
 import AuthorizationManager from './AuthorizationManager.mjs'
+import { readNeeds, writeNeeds } from './ProjectPermissions.mjs' // SumiTeX
+import { unlink } from 'node:fs/promises' // SumiTeX
 import logger from '@overleaf/logger'
 
 import HttpErrorHandler from '../Errors/HttpErrorHandler.mjs'
@@ -67,7 +69,8 @@ async function ensureUserCanReadMultipleProjects(req, res, next) {
     const canRead = await AuthorizationManager.promises.canUserReadProject(
       userId,
       projectId,
-      token
+      token,
+      readNeeds(req) // SumiTeX
     )
     if (!canRead) {
       return _redirectToRestricted(req, res, next)
@@ -99,7 +102,8 @@ async function ensureUserCanReadProject(req, res, next) {
   const canRead = await AuthorizationManager.promises.canUserReadProject(
     userId,
     projectId,
-    token
+    token,
+    readNeeds(req) // SumiTeX
   )
   if (canRead) {
     logger.debug({ userId, projectId }, 'allowing user read access to project')
@@ -181,7 +185,8 @@ async function ensureUserCanWriteProjectContent(req, res, next) {
     await AuthorizationManager.promises.canUserWriteProjectContent(
       userId,
       projectId,
-      token
+      token,
+      writeNeeds(req) // SumiTeX
     )
   if (canWrite) {
     logger.debug(
@@ -237,6 +242,47 @@ async function ensureUserCanAdminProject(req, res, next) {
     return next()
   }
   logger.debug({ userId, projectId }, 'denying user admin access to project')
+  HttpErrorHandler.forbidden(req, res)
+}
+
+// SumiTeX: a file they upload or link may not replace one they can't delete
+// (after ensureUserCanWriteProjectContent, and multer)
+async function ensureUserCanPutFile(req, res, next) {
+  const projectId = _getProjectId(req)
+  const userId = _getUserId(req)
+  const token = TokenAccessHandler.getRequestToken(req, projectId)
+  const allowed = await AuthorizationManager.promises.canUserPutFile(
+    userId,
+    projectId,
+    token,
+    {
+      folderId: req.query?.folder_id ?? req.body?.parent_folder_id,
+      name: req.body?.name,
+      relativePath: req.body?.relativePath,
+    }
+  )
+  if (allowed) return next()
+  if (req.file?.path) await unlink(req.file.path).catch(() => {})
+  res.status(422).json({ success: false, error: 'duplicate_file_name' })
+}
+
+// SumiTeX: its owner, or someone allowed to share it
+async function ensureUserCanShareProject(req, res, next) {
+  const projectId = _getProjectId(req)
+  const userId = _getUserId(req)
+  const token = TokenAccessHandler.getRequestToken(req, projectId)
+  const allowed = await AuthorizationManager.promises.canUserShareProject(
+    userId,
+    projectId,
+    token,
+    {
+      personId: req.params.user_id,
+      inviteId: req.params.invite_id,
+      level: req.body?.privilegeLevel ?? req.body?.privileges,
+    }
+  )
+  if (allowed) return next()
+  logger.debug({ userId, projectId }, 'denying user sharing the project')
   HttpErrorHandler.forbidden(req, res)
 }
 
@@ -350,6 +396,8 @@ export default {
     ensureUserCanWriteOrReviewProjectContent
   ),
   ensureUserCanAdminProject: expressify(ensureUserCanAdminProject),
+  ensureUserCanPutFile: expressify(ensureUserCanPutFile), // SumiTeX
+  ensureUserCanShareProject: expressify(ensureUserCanShareProject), // SumiTeX
   ensureUserIsSiteAdmin: expressify(ensureUserIsSiteAdmin),
   ensureUserIsMessageAuthor: expressify(ensureUserIsMessageAuthor),
   restricted,

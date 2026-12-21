@@ -22,14 +22,14 @@ describe('<TagsList />', function () {
     ])
     window.metaAttributesCache.set('ol-ExposedSettings', { isOverleaf: true })
 
-    fetchMock.post('/tag', {
+    fetchMock.post('/sumitex/folders', {
       _id: 'eee888eee888',
       name: 'New tag',
       project_ids: [],
     })
-    fetchMock.post('express:/tag/:tagId/projects', 200)
-    fetchMock.post('express:/tag/:tagId/edit', 200)
-    fetchMock.delete('express:/tag/:tagId', 200, { name: 'delete tag' })
+    fetchMock.post('express:/sumitex/folders/:tagId/projects', 200)
+    fetchMock.post('express:/sumitex/folders/:tagId/edit', 200)
+    fetchMock.delete('express:/sumitex/folders/:tagId', 200, { name: 'delete tag' })
 
     renderWithProjectListContext(<TagsList />)
 
@@ -56,9 +56,6 @@ describe('<TagsList />', function () {
     await screen.findByRole('button', {
       name: 'Another tag (2)',
     })
-    await screen.findByRole('button', {
-      name: 'Not in a folder (3)',
-    })
   })
 
   it('selects the tag when clicked', async function () {
@@ -67,18 +64,6 @@ describe('<TagsList />', function () {
 
     fireEvent.click(tag1Button)
     assert.isTrue(tag1Button.closest('li')?.classList.contains('active'))
-  })
-
-  it('selects uncategorized when clicked', function () {
-    const uncategorizedButton = screen.getByText('Not in a folder')
-    assert.isFalse(
-      uncategorizedButton.closest('li')?.classList.contains('active')
-    )
-
-    fireEvent.click(uncategorizedButton)
-    assert.isTrue(
-      uncategorizedButton.closest('li')?.classList.contains('active')
-    )
   })
 
   describe('Create modal', function () {
@@ -149,7 +134,7 @@ describe('<TagsList />', function () {
       fireEvent.click(createButton)
 
       await waitFor(
-        () => expect(fetchMock.callHistory.called(`/tag`)).to.be.true
+        () => expect(fetchMock.callHistory.called(`/sumitex/folders`)).to.be.true
       )
 
       await waitFor(
@@ -169,7 +154,7 @@ describe('<TagsList />', function () {
         tag1Button.closest('li') as HTMLElement
       ).getByTestId('tag-dropdown-toggle')
       fireEvent.click(dropdownToggle)
-      const editMenuItem = await screen.findByRole('menuitem', { name: 'Edit' })
+      const editMenuItem = await screen.findByRole('menuitem', { name: 'Rename…' })
       fireEvent.click(editMenuItem)
     })
 
@@ -245,7 +230,7 @@ describe('<TagsList />', function () {
 
       await waitFor(
         () =>
-          expect(fetchMock.callHistory.called(`/tag/abc123def456/edit`)).to.be
+          expect(fetchMock.callHistory.called(`/sumitex/folders/abc123def456/edit`)).to.be
             .true
       )
 
@@ -267,7 +252,7 @@ describe('<TagsList />', function () {
       ).getByTestId('tag-dropdown-toggle')
       fireEvent.click(dropdownToggle)
       const deleteMenuItem = await screen.findByRole('menuitem', {
-        name: 'Delete',
+        name: 'Delete folder…',
       })
       fireEvent.click(deleteMenuItem)
     })
@@ -292,7 +277,7 @@ describe('<TagsList />', function () {
 
       await waitFor(
         () =>
-          expect(fetchMock.callHistory.called(`/tag/abc123def456`)).to.be.true
+          expect(fetchMock.callHistory.called(`/sumitex/folders/abc123def456`)).to.be.true
       )
 
       await waitFor(
@@ -314,7 +299,7 @@ describe('<TagsList />', function () {
 
       await waitFor(
         () =>
-          expect(fetchMock.callHistory.called('/tag/abc123def456')).to.be.true
+          expect(fetchMock.callHistory.called('/sumitex/folders/abc123def456')).to.be.true
       )
 
       await within(modal).findByText('Sorry, something went wrong')

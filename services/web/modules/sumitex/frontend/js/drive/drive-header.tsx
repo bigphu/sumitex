@@ -2,19 +2,26 @@
  * The Drive-style dashboard's heading: the view's name, or in a folder the
  * path to it from "Your projects", each part a link up and a place to drop
  * items onto. A folder shared with you starts from "Shared with you", and
- * takes no drops (it isn't yours to add to).
+ * takes drops only if you can add to it.
+ *
+ * To its right, what you do where you are: who has the open folder, Share,
+ * and "+ New", which makes projects and folders in it.
  */
 import { Fragment } from 'react'
 import classNames from 'classnames'
 import { useTranslation } from 'react-i18next'
-import { CaretRight } from '@phosphor-icons/react'
+import { CaretRight, DotsThreeVertical, UserPlus } from '@phosphor-icons/react'
 import type { Tag } from '../../../../../app/src/Features/Tags/types'
 import {
   UNCATEGORIZED_KEY,
   useProjectListContext,
 } from '@/features/project-list/context/project-list-context'
+import NewProjectButton from '@/features/project-list/components/new-project-button'
 import { parentOf } from '../folders/folder-tree'
-import { isSharedFolder, useFolderListOf, useOpenFolder } from './drive-model'
+import { audienceOf, describeAudience } from './access-change'
+import type { FolderActionsHandle } from './folder-actions'
+import { Avatar } from '../sharing/share-popup'
+import { canAddTo, canShare, isSharedFolder, useFolderListOf, useOpenFolder } from './drive-model'
 import { useDriveMoves, useDropTarget } from './use-drive-moves'
 
 function Crumb({
@@ -26,7 +33,7 @@ function Crumb({
   target: string | null
   label: string
   onOpen: () => void
-  shared?: boolean
+  shared?: boolean // nothing can be dropped on it
 }) {
   if (shared) {
     return (
@@ -67,7 +74,89 @@ function DropCrumb({
   )
 }
 
-export default function DriveHeader() {
+const MAX_FACES = 3
+
+/** Who has the open folder: the first few, and how many more */
+function People({ tag, onOpen }: { tag: Tag; onOpen?: () => void }) {
+  const { tags } = useProjectListContext()
+  const names = tag.shared
+    ? [tag.shared.owner ?? '?']
+    : [...audienceOf(tags, tag._id).people.values()].map(person => person.name)
+  const label = describeAudience(tags, tag)
+  if (!names.length) return null
+  const faces = (
+    <span className="sx-drive-faces" aria-hidden="true">
+      {names.slice(0, MAX_FACES).map((name, i) => (
+        <Avatar key={`${i}${name}`} name={name} />
+      ))}
+      {names.length > MAX_FACES && (
+        <span className="sx-share-avatar sx-drive-faces-more">
+          +{names.length - MAX_FACES}
+        </span>
+      )}
+    </span>
+  )
+  return onOpen ? (
+    <button
+      type="button"
+      className="sx-drive-people"
+      aria-label={label}
+      title={label}
+      onClick={onOpen}
+    >
+      {faces}
+    </button>
+  ) : (
+    <span className="sx-drive-people" title={label}>
+      {faces}
+      <span className="sx-drive-people-text">{label}</span>
+    </span>
+  )
+}
+
+/** Share and "+ New", for where you are */
+export function DriveHeaderActions({ actions }: { actions: Actions }) {
+  const { filter, selectedTagId } = useProjectListContext()
+  const open = useOpenFolder()
+  const canMake = open
+    ? canAddTo(open)
+    : selectedTagId === UNCATEGORIZED_KEY ||
+      !['shared', 'archived', 'trashed'].includes(filter)
+  return (
+    <div className="sx-drive-head-actions">
+      {open && (
+        <People
+          tag={open}
+          onOpen={canShare(open) ? () => actions.current?.share(open) : undefined}
+        />
+      )}
+      {open && canShare(open) && (
+        <button
+          type="button"
+          className="sx-drive-share-button"
+          onClick={() => actions.current?.share(open)}
+        >
+          <UserPlus aria-hidden="true" />
+          Share
+        </button>
+      )}
+      {canMake && (
+        <div className="sx-new-wrapper">
+          <NewProjectButton
+            id="sx-new-button"
+            buttonText="New"
+            align="end"
+            onNewFolder={() => actions.current?.newFolder(open?._id ?? null)}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+type Actions = React.RefObject<FolderActionsHandle | null>
+
+export default function DriveHeader({ actions }: { actions: Actions }) {
   const { t } = useTranslation()
   const { filter, selectedTagId, selectTag, selectFilter } =
     useProjectListContext()
@@ -100,7 +189,7 @@ export default function DriveHeader() {
                 target={parent._id}
                 label={parent.name}
                 onOpen={() => selectTag(parent._id)}
-                shared={shared}
+                shared={!canAddTo(parent)}
               />
             </Fragment>
           ))}
@@ -114,6 +203,18 @@ export default function DriveHeader() {
         >
           {open.name}
         </h1>
+        <button
+          type="button"
+          className="sx-drive-icon-button sx-drive-title-more"
+          aria-label={`More actions for ${open.name}`}
+          title="More actions"
+          onClick={event => {
+            const box = event.currentTarget.getBoundingClientRect()
+            actions.current?.openMenu(open, box.left, box.bottom + 4)
+          }}
+        >
+          <DotsThreeVertical weight="bold" />
+        </button>
       </div>
     )
   }

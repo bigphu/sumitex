@@ -30,7 +30,8 @@ export function SidebarFilter({
   icon,
   activePage,
 }: SidebarFilterProps) {
-  const { selectFilter, filterProjectsCount } = useProjectListContext()
+  const { selectFilter, filterProjectsCount, newSharedCount } =
+    useProjectListContext()
   // SumiTeX: the view's size (not Recent's); "Your projects" takes drops
   const count = filter === 'recent' ? undefined : filterProjectsCount?.[filter]
   const drop = useSidebarDrop(filter)
@@ -53,6 +54,15 @@ export function SidebarFilter({
           >
             {icon && <span className="icon">{icon}</span>}
             <span className="sx-view-label">{text}</span>
+            {/* SumiTeX: folders shared with you that you haven't opened */}
+            {filter === 'shared' && newSharedCount > 0 && (
+              <span
+                className="sx-new-dot"
+                role="img"
+                aria-label={`${newSharedCount} new`}
+                title={`${newSharedCount} new`}
+              />
+            )}
             {/* SumiTeX: the view's size, as the folders show theirs */}
             {count !== undefined && (
               <span className="sx-folder-count" aria-hidden="true">

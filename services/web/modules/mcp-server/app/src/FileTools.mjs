@@ -16,9 +16,16 @@ const pullHint = projectId =>
   `If you cloned the project, git pull in ./${projectId}/ once this series ` +
   'of edits is done.'
 
-const checkCanEdit = (userId, projectId) =>
+// SumiTeX: `needs`, the permissions it takes (ProjectPermissions.mjs)
+const checkCanEdit = (userId, projectId, needs = ['edit']) =>
   checkAccess(
-    AuthorizationManager.promises.canUserWriteProjectContent,
+    (user, project) =>
+      AuthorizationManager.promises.canUserWriteProjectContent(
+        user,
+        project,
+        null,
+        needs
+      ),
     userId,
     projectId,
     'You cannot edit this project'
@@ -117,7 +124,6 @@ export function buildFileTools({ userId, projectId }) {
         content: z.string().describe('The whole content of the file.'),
       },
       handler: async ({ path, content }) => {
-        await checkCanEdit(userId, projectId)
         // binary files stay binary, as git-bridge keeps them on push
         const existing = await findEntity(projectId, path).catch(err => {
           if (err instanceof Errors.NotFoundError) return null
@@ -126,6 +132,7 @@ export function buildFileTools({ userId, projectId }) {
         if (existing?.type === 'file') {
           throw new Error(`${path} is a binary file, it cannot be written as text`)
         }
+        await checkCanEdit(userId, projectId, [existing ? 'edit' : 'upload'])
         await EditorController.promises.upsertDocWithPath(
           projectId,
           `/${path}`,
@@ -142,7 +149,7 @@ export function buildFileTools({ userId, projectId }) {
       description: 'Delete a file or folder of the project.',
       inputSchema: { path: filePath },
       handler: async ({ path }) => {
-        await checkCanEdit(userId, projectId)
+        await checkCanEdit(userId, projectId, ['delete'])
         await EditorController.promises.deleteEntityWithPath(
           projectId,
           `/${path}`,

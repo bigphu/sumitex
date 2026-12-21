@@ -8,6 +8,7 @@ import { fetchNothing } from '@overleaf/fetch-utils'
 import settings from '@overleaf/settings'
 import CollaboratorsGetterModule from '../Collaborators/CollaboratorsGetter.mjs'
 import UserGetterModule from '../User/UserGetter.mjs'
+import Modules from '../../infrastructure/Modules.mjs' // SumiTeX
 
 const { promises: UserGetter } = UserGetterModule
 const { promises: CollaboratorsGetter } = CollaboratorsGetterModule
@@ -205,7 +206,17 @@ async function getProjectUsersIds(projectId) {
       _id: 1,
     }
   )
-  const dropboxUserIds = dropboxUsers.map(user => user._id)
+  const dropboxUserIds = []
+  for (const user of dropboxUsers) {
+    // SumiTeX: not to those who may not download the project
+    const allowed = await Modules.promises.hooks.fire(
+      'projectSyncAllowed',
+      user._id,
+      projectId,
+      'read'
+    )
+    if (allowed?.[0] !== false) dropboxUserIds.push(user._id)
+  }
   return dropboxUserIds
 }
 

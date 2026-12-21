@@ -6,11 +6,14 @@ import {
   checkParent,
   cleanColor,
   cleanName,
+  copyName,
   dashboardView,
   hasProjectAccess,
   placement,
   planMigration,
   removal,
+  safeFileName,
+  zipPaths,
 } from '../../../../app/src/folders/folder-rules.mjs'
 
 const ALICE = 'a00000000000000000000001'
@@ -88,7 +91,7 @@ describe('folder rules', function () {
   })
 
   describe('placement and removal', function () {
-    const base = { userId: ALICE, folderId: id(1) }
+    const base = { userId: ALICE, folderOwnerId: ALICE, folderId: id(1) }
 
     it("moves the owner's project home", function () {
       expect(placement({ ...base, ownerId: ALICE, homeId: null })).toBe('home')
@@ -104,14 +107,12 @@ describe('folder rules', function () {
       expect(placement({ ...base, ownerId: BOB, homeId: id(1) })).toBe('none')
     })
 
-    it('takes a shortcut out, and a home out only for the owner', function () {
+    it('takes a shortcut out, and any project living there', function () {
       expect(removal({ ...base, ownerId: BOB, shortcutHere: true })).toBe(
         'unshortcut'
       )
       expect(removal({ ...base, ownerId: ALICE, homeId: id(1) })).toBe('unhome')
-      expect(removal({ ...base, ownerId: BOB, homeId: id(1) })).toBe(
-        'forbidden'
-      )
+      expect(removal({ ...base, ownerId: BOB, homeId: id(1) })).toBe('unhome')
       expect(removal({ ...base, ownerId: ALICE, homeId: id(2) })).toBe('none')
     })
   })
@@ -238,6 +239,58 @@ describe('folder rules', function () {
       })
       expect(second.folders).toEqual([])
       expect(second.items).toEqual([])
+    })
+  })
+})
+
+describe('folders shared with people who add to them', function () {
+  const facts = { folderOwnerId: ALICE, folderId: id(1), homeId: null, shortcutHere: false }
+
+  it('take only their own projects', function () {
+    expect(placement({ ...facts, userId: BOB, ownerId: BOB })).toBe('home')
+    expect(placement({ ...facts, userId: BOB, ownerId: ALICE })).toBe('none')
+  })
+
+  it('let them, and the folder’s owner, take those out', function () {
+    const bobs = { ...facts, ownerId: BOB, homeId: id(1) }
+    expect(removal({ ...bobs, userId: BOB })).toBe('unhome')
+    expect(removal({ ...bobs, userId: ALICE })).toBe('unhome')
+    expect(removal({ ...bobs, userId: BOB, ownerId: ALICE })).toBe('forbidden')
+    expect(removal({ ...facts, userId: BOB, ownerId: BOB, shortcutHere: true })).toBe('forbidden')
+  })
+})
+
+describe('copies and downloads', function () {
+  it('names a copy within the length allowed', function () {
+    expect(copyName('Teaching')).toBe('Teaching (Copy)')
+    expect(copyName('x'.repeat(50))).toHaveLength(50)
+  })
+
+  it('makes names safe in a zip', function () {
+    expect(safeFileName('A/B: "C"?')).toBe('A_B_ _C__')
+    expect(safeFileName('../..')).toBe('.._')
+    expect(safeFileName('ends. ')).toBe('ends')
+    expect(safeFileName('...')).toBe('Untitled')
+    expect(safeFileName('Báo cáo tuần 1')).toBe('Báo cáo tuần 1')
+  })
+
+  it('puts each project in its folder, and tells same names apart', function () {
+    const tree = [
+      { _id: id(1), name: 'Teaching', parent_id: null },
+      { _id: id(2), name: 'Week 1', parent_id: id(1) },
+    ]
+    const projects = [
+      { _id: 'a', name: 'Lab', folder_id: id(2) },
+      { _id: 'b', name: 'lab', folder_id: id(2) },
+      { _id: 'c', name: 'week 1', folder_id: id(1) },
+    ]
+    expect(zipPaths(tree, id(1), projects)).toEqual({
+      folders: ['Teaching', 'Teaching/Week 1'],
+      projects: [
+        { id: 'a', path: 'Teaching/Week 1/Lab' },
+        { id: 'b', path: 'Teaching/Week 1/lab (2)' },
+        { id: 'c', path: 'Teaching/week 1 (2)' },
+      ],
     })
   })
 })

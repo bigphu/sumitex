@@ -28,6 +28,7 @@ import {
 import importOverleafModules from '../../../macros/import-overleaf-module.macro'
 import { useProjectContext } from '@/shared/context/project-context'
 import { useIdeReactContext } from '@/features/ide-react/context/ide-react-context'
+import { managesFiles } from '@modules/sumitex/frontend/js/sharing/use-project-permissions' // SumiTeX
 
 const { buildFileTree, createFolder } =
   (importOverleafModules('snapshotUtils')[0]
@@ -183,11 +184,14 @@ export const FileTreeDataProvider: FC<React.PropsWithChildren> = ({
 }) => {
   const { project } = useProjectContext()
   const { currentDocumentId, setOpenDocName } = useEditorOpenDocContext()
-  const { permissionsLevel } = useIdeReactContext()
+  const { permissionsLevel, outOfSync } = useIdeReactContext()
   const { fileTreeFromHistory, snapshot, snapshotVersion } =
     useSnapshotContext()
+  // SumiTeX: a viewer may be let upload, rename or delete files
   const fileTreeReadOnly =
-    permissionsLevel === 'readOnly' || fileTreeFromHistory
+    (permissionsLevel === 'readOnly' &&
+      (outOfSync || !managesFiles(project?.sumitexPermissions))) ||
+    fileTreeFromHistory
 
   const [rootFolder, setRootFolder] = useState(project?.rootFolder)
 
