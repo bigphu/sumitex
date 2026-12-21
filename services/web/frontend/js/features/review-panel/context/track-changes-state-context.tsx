@@ -19,6 +19,7 @@ import {
   TrackChangesStateData,
 } from '@/shared/context/types/project-metadata'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
+import { useIdeReactContext } from '@/features/ide-react/context/ide-react-context'
 
 export type TrackChangesState = {
   onForGuests: boolean
@@ -47,6 +48,7 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
   children,
 }) => {
   const permissions = usePermissionsContext()
+  const { permissionsLevel } = useIdeReactContext()
   const { socket } = useConnectionContext()
   const { projectId, project, updateProject, features } = useProjectContext()
   const user = useUserContext()
@@ -71,9 +73,15 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
     )
   )
 
+  // SumiTeX: a reviewer's edits are always tracked: real-time refuses any other.
+  // The project's state only names those made reviewers as its members, not
+  // those who are through a shared folder or its link.
+  const alwaysTracked = permissionsLevel === 'review'
   useEffect(() => {
-    setWantTrackChanges(Boolean(trackChangesValue[user.id ?? '__guests__']))
-  }, [setWantTrackChanges, trackChangesValue, user.id])
+    setWantTrackChanges(
+      alwaysTracked || Boolean(trackChangesValue[user.id ?? '__guests__'])
+    )
+  }, [alwaysTracked, setWantTrackChanges, trackChangesValue, user.id])
   const onForGuests = trackChangesValue.__guests__ === true
 
   const onForMembers = useMemo(() => {
