@@ -1,0 +1,91 @@
+\Needspace{5cm}
+\section{Chia sẻ và phân quyền}
+\label{sec:chia-se}
+
+Bạn có thể chia sẻ \textbf{một dự án} (nút \nut{Share} trong trình soạn thảo)
+hoặc \textbf{cả một thư mục} (nút \nut{Share} ở góc trên khi đang mở thư mục).
+Hai nơi dùng chung một hộp thoại, gồm hai thẻ: \nut{Share} để mời người mới và
+\nut{Manage access} để quản lý người đã có quyền.
+
+\subsection{Mời người khác}
+\anh[0.62\linewidth]{chia-se}{Thẻ \nut{Share}: mời bằng email hoặc bằng liên kết}
+
+\begin{itemize}
+  \item \textbf{Bằng email}: Nhập địa chỉ (cách nhau bằng dấu phẩy nếu có nhiều
+    người), chọn vai trò rồi bấm \nut{Share}.
+  \item \textbf{Bằng liên kết}: Đổi \nut{Restricted} thành \nut{Anyone with the
+    link}, chọn vai trò rồi bấm \nut{Copy link} để gửi cho mọi người.
+\end{itemize}
+
+\Needspace{3.5cm}
+Có ba vai trò để bắt đầu:
+\begin{description}
+  \item[Viewer] Chỉ đọc và xem bản PDF.
+  \item[Reviewer] Đọc, nhận xét và \emph{đề xuất} chỉnh sửa; người có quyền sửa
+    sẽ duyệt các đề xuất đó.
+  \item[Editor] Sửa trực tiếp nội dung và tệp.
+\end{description}
+
+\begin{chuy}
+Liên kết hoạt động với \textbf{bất kỳ ai} có nó. Với tài liệu cần giữ kín, bạn
+nên mời bằng email và để mục liên kết ở \nut{Restricted}.
+\end{chuy}
+
+\subsection{Quản lý quyền truy cập}
+\anh[0.62\linewidth]{quyen-truy-cap}{Thẻ \nut{Manage access}: ai đang có quyền,
+và quyền gì}
+
+Bấm vào tên một người để mở trang riêng của họ. Tại đây, bạn chọn một vai trò làm
+điểm bắt đầu, rồi bật hoặc tắt từng quyền:
+
+\begin{minipage}[t]{0.36\linewidth}
+  \vspace{0pt}
+  \khunganh{\linewidth}{quyen-mot-nguoi}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.60\linewidth}
+  \vspace{0pt}
+  \begin{itemize}
+    \item \nut{Edit text}: sửa nội dung.
+    \item \nut{Suggest changes}: đề xuất sửa để người khác duyệt.
+    \item \nut{Upload and add files}: thêm tệp mới.
+    \item \nut{Rename and move files}: đổi tên, di chuyển tệp.
+    \item \nut{Delete files}: xóa tệp, hoặc tải lên bản thay thế.
+    \item \nut{Download and copy}: tải về và tạo bản sao. Khi tắt, họ vẫn đọc và
+      xem được PDF.
+    \item \nut{Add projects and folders}: thêm dự án vào thư mục (chỉ có khi chia
+      sẻ thư mục).
+    \item \nut{Share with others}: mời thêm người, với quyền không vượt quá quyền
+      của chính họ.
+  \end{itemize}
+\end{minipage}
+
+\begin{meo}
+Mọi thay đổi được lưu ngay và có hiệu lực tức thì, kể cả với người đang mở tài
+liệu. Nếu lỡ xóa nhầm một người hoặc tắt nhầm liên kết, hãy bấm \nut{Undo} ở
+cuối hộp thoại.
+\end{meo}
+
+Với người được mời mà chưa tham gia, trang của họ có thêm \nut{Send it again} để
+gửi lại lời mời và \nut{Cancel invitation} để hủy.
+
+\subsection{Thư mục nhóm}
+Khi chia sẻ một thư mục, bạn chia sẻ luôn mọi dự án và thư mục con bên trong, kể
+cả những gì được thêm vào sau này. Đây là cách tiện nhất để làm việc nhóm:
+\begin{enumerate}
+  \item Trưởng nhóm tạo một thư mục rồi mời cả nhóm với vai trò \nut{Editor}.
+  \item Mỗi người mở thư mục trong mục \nut{Shared with you} và thêm dự án của
+    mình vào.
+  \item Cả nhóm mở được mọi dự án trong thư mục, không cần mời lại từng dự án.
+\end{enumerate}
+
+\begin{chuy}
+Dự án vẫn thuộc về \textbf{người đã thêm nó}, chứ không chuyển sang chủ thư mục.
+Nếu không muốn mọi người tự thêm, chủ thư mục có thể tắt \nut{Editors can add
+projects and folders}.
+\end{chuy}
+
+\begin{thuchanh}[Bài 8, phần 2]
+Mở thư mục ``Luyện tập'', bấm \nut{Share} và mời một người bạn với vai trò
+\nut{Viewer}. Khi họ đã tham gia, hãy mở trang của họ trong \nut{Manage access}
+và thử bật \nut{Suggest changes}.
+\end{thuchanh}
